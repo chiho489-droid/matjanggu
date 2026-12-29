@@ -5,37 +5,48 @@ import { markOf, type Mark } from "./again.ts";
 export interface Since {
   /** 견준 주와 지금의 주 */ then: string;
   now: string;
-  /** 그때 늘 나오던 이름 가운데, 지금 주의 답에도 나온 것 */
+  /** 지난번에 본 기록이 아직 가장 새것이면 true */ early: boolean;
+  /** 그때 늘 나오던 이름 가운데, 지금 주의 답에도 나온 것. 여러 AI를 합쳐 볼 때는 세지 않는다(all이 0). */
   kept: { again: number; all: number };
   moved: { name: string; was: Mark; is: Mark }[];
 }
 
-/** week: 지난번에 본 기록의 주. 없거나 기록에 없으면 바로 앞 주와 견준다. */
+/** ai: 내 AI. 모르면 undefined이고 여러 AI의 답을 합쳐 본다. week: 지난번에 본 기록의 주. 없으면 바로 앞 주와 견준다. */
 export function since(
   r: Replay | null,
   ai: string | undefined,
   names: readonly { ref: string; name: string }[],
   week: string | null,
 ): Since | null {
-  const one = r && ai ? r.by[ai] : undefined;
-  const at = one ? one.asked.flatMap((x, i) => (x ? [i] : [])) : [];
-  if (!r || !one || at.length < 4) return null;
-  const last = at.length - 1,
-    seen = week ? at.filter((w) => r.weeks[w]! <= week).length - 1 : last - 1,
-    then = seen >= 2 && seen < last ? seen : last - 1;
+  const all = r ? (ai === undefined ? Object.values(r.by) : r.by[ai] ? [r.by[ai]] : []) : [];
+  const at = r ? r.weeks.flatMap((_, w) => (all.some((x) => x.asked[w]) ? [w] : [])) : [];
+  if (!r || at.length < 4) return null;
+  const last = at.at(-1)!,
+    seen = week ? at.filter((w) => r.weeks[w]! <= week).at(-1) : undefined,
+    early = seen === last,
+    then = seen !== undefined && !early && at.indexOf(seen) >= 2 ? seen : at.at(-2)!;
+  const said = (x: Replay["by"][string], ref: string, w: number): boolean => (x.order[ref]?.[w] ?? null) !== null;
   const mark = (ref: string, upto: number): Mark => {
-    const said = at.slice(0, upto + 1).filter((w) => (one.order[ref]?.[w] ?? null) !== null).length;
-    return markOf({ by: "weeks", said, of: upto + 1, hit: null });
+    let n = 0,
+      of = 0;
+    for (const x of all)
+      for (const w of at)
+        if (w <= upto && x.asked[w]) {
+          of++;
+          if (said(x, ref, w)) n++;
+        }
+    return markOf({ by: "weeks", said: n, of, hit: null });
   };
   const mine = names
     .filter((n) => r.names.some((x) => x.ref === n.ref))
     .map((n) => ({ ...n, was: mark(n.ref, then), is: mark(n.ref, last) }));
   if (!mine.length) return null;
-  const kept = mine.filter((n) => n.was === "steady");
+  const kept = ai === undefined ? [] : mine.filter((n) => n.was === "steady");
   return {
-    then: r.weeks[at[then]!]!,
-    now: r.weeks[at[last]!]!,
-    kept: { all: kept.length, again: kept.filter((n) => (one.order[n.ref]?.[at[last]!] ?? null) !== null).length },
+    then: r.weeks[then]!,
+    now: r.weeks[last]!,
+    early,
+    kept: { all: kept.length, again: kept.filter((n) => said(all[0]!, n.ref, last)).length },
     moved: mine.filter((n) => n.was !== n.is).map(({ name, was, is }) => ({ name, was, is })),
   };
 }

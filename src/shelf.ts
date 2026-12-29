@@ -9,6 +9,7 @@ import { groupAnswers, groupFlow, groupHistory, groupMatrix, groupReplay, mend, 
 import { norm } from "./domain/names.ts";
 import { markOf, tallyOf, type Mark, type Tally } from "./domain/again.ts";
 import { count, prove, type Proof } from "./domain/proof.ts";
+import { since } from "./domain/since.ts";
 import type { Tried } from "./views/pages.ts";
 import { judgeOn, type JudgedBrand, type Surface } from "./domain/verdict.ts";
 import {
@@ -42,6 +43,7 @@ export interface Demo {
   surface: number;
   asked: number[];
   question: string;
+  /** 답 원문 */ text: string;
   rows: (JudgedBrand & { t: Tally | null; mark: Mark })[];
   from: string | null;
   to: string | null;
@@ -55,6 +57,17 @@ export interface Front {
   surfaces: Surface[];
   total: number;
   proof: Proof | null;
+  news: News[];
+}
+/** 이번 주에 판정이 바뀐 이름 */
+export interface News {
+  key: string;
+  topic: string;
+  slug: string;
+  ai: string;
+  name: string;
+  was: Mark;
+  is: Mark;
 }
 export interface CategoryView {
   item: CatalogItem;
@@ -76,7 +89,9 @@ export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "sha
 export type Reply<T> = { ok: true; data: T } | Miss;
 
 /** 검산하는 규칙을 고치면 올린다. */
-const LOOK_AT_PROOF = 3;
+const LOOK_AT_PROOF = 4;
+/** 사고 고르는 분야. 인물, 회사 같은 분야는 검산과 사이트맵에 넣지 않는다. */
+const buyable = (key: string): boolean => /^(?:products|services)\b/.test(key);
 const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
 
 export class Shelf extends DurableObject<Env> {
@@ -176,56 +191,77 @@ export class Shelf extends DurableObject<Env> {
     await this.tick();
   }
 
-  /** 받아 둔 모든 질문의 주별 기록으로 판정을 검산한다. 받아 둔 질문이 늘었거나 새 주가 되었을 때만 다시 셈한다. */
+  /**
+   * 받아 둔 질문의 주별 기록으로 판정을 검산하고, 이번 주에 판정이 바뀐 이름을 모은다.
+   * 물건과 서비스 분야만 쓴다. 받아 둔 질문이 늘었거나 새 주가 되었을 때만 다시 셈하고, 총계와 질문별 값을 함께 저장한다.
+   */
   private checkProof(items: CatalogItem[]): void {
     const week = this.lib.status().edition;
     if (!week) return;
-    const slugs = this.lib.shelf().flatMap((key) => {
-      const item = items.find((c) => c.key === key),
-        qs = this.lib.peek<Questions>(SPEC.questions(key));
-      return item && qs?.ok ? qs.data.list.map((q) => ({ item, slug: q.slug })) : [];
-    });
-    const have = [...new Map(slugs.map((x) => [x.slug, x])).values()].filter((x) => {
+    const all = this.lib
+      .shelf()
+      .filter(buyable)
+      .flatMap((key) => {
+        const item = items.find((c) => c.key === key),
+          qs = this.lib.peek<Questions>(SPEC.questions(key));
+        return item && qs?.ok ? qs.data.list.map((q, i) => ({ item, slug: q.slug, text: q.text, lead: i === 0 })) : [];
+      });
+    const have = [...new Map(all.map((x) => [x.slug, x])).values()].filter((x) => {
       const r = this.lib.peek<Replay>(SPEC.replay(x.slug));
       return r?.ok && !r.old;
     });
     const mark = `${LOOK_AT_PROOF}:${week}:${have.length}`;
     if (this.kv.get<{ mark: string }>("proof")?.mark === mark) return;
+    const raw = have.flatMap((x) => {
+      const r = this.lib.peek<Replay>(SPEC.replay(x.slug)),
+        g = this.peekGroup(x.item);
+      return r?.ok && g ? [{ ...x, r: groupReplay(r.data, g.find) }] : [];
+    });
     const proof = prove(
-      have.flatMap(({ item, slug }) => {
-        const again = this.again(slug, this.peekGroup(item));
-        return again ? [again] : [];
-      }),
+      raw.map((x) => x.r),
       week,
     );
     // 새 주의 기록이 모자라면 지난주에 한 검산을 그대로 둔다. 어느 주를 맞춰 봤는지는 화면에 함께 적는다.
-    if (proof) this.kv.set("proof", { mark, proof });
+    if (!proof) return;
+    const tried: Tried[] = raw.flatMap((x) => {
+      const got = count([x.r]);
+      return got.questions ? [{ slug: x.slug, text: x.text, ...got.groups.steady }] : [];
+    });
+    const news: News[] = raw
+      .filter((x) => x.lead)
+      .flatMap((x) => {
+        const r = this.again(x.slug, this.peekGroup(x.item)),
+          m = this.peekGroup(x.item)?.matrix;
+        return (m?.surfaces ?? [])
+          .filter((y) => /gpt|gemini|claude/i.test(y.name))
+          .flatMap((y) =>
+            (since(r, y.id, r?.names ?? [], null)?.moved ?? [])
+              .filter((z) => z.was === "steady" || z.is === "steady")
+              .slice(0, 1)
+              .map((z) => ({ key: x.item.key, topic: x.item.name, slug: x.slug, ai: y.name, ...z })),
+          )
+          .slice(0, 1);
+      });
+    // 새로 늘 나오게 된 이름부터
+    news.sort((a, b) => Number(b.is === "steady") - Number(a.is === "steady"));
+    this.kv.set("proof", { mark, proof, tried, news: news.slice(0, 6) });
+  }
+  private proved(): { proof: Proof; tried: Tried[]; news: News[] } | null {
+    const have = this.kv.get<{ mark: string; proof: Proof; tried: Tried[]; news: News[] }>("proof");
+    return have?.mark.startsWith(`${LOOK_AT_PROOF}:`) ? have : null;
+  }
+  private proof(): Proof | null {
+    return this.proved()?.proof ?? null;
   }
   /** 검산에 쓴 질문들. 어느 자료로 셌는지 하나씩 되짚어 볼 수 있게 한다. */
   async tried(): Promise<Tried[]> {
-    const cat = await this.items(),
-      week = this.lib.status().edition ?? "";
-    if (!cat.ok) return [];
-    return this.lib.shelf().flatMap((key) => {
-      const item = cat.data.items.find((c) => c.key === key),
-        qs = this.lib.peek<Questions>(SPEC.questions(key)),
-        g = item ? this.peekGroup(item) : null;
-      return (qs?.ok ? qs.data.list : []).flatMap((q) => {
-        const r = this.again(q.slug, g),
-          got = r && count([r]);
-        return got?.to === week && got.groups.steady.all ? [{ slug: q.slug, text: q.text, ...got.groups.steady }] : [];
-      });
-    });
+    return this.proved()?.tried ?? [];
   }
   /** 받아 둔 주별 기록을 브랜드로 묶고, 같은 질문의 4주치 답으로 빠진 주를 채운 것 */
   private again(slug: string, g: { find: Find } | null): Replay | null {
     const r = this.lib.peek<Replay>(SPEC.replay(slug)),
       a = this.lib.peek<Answers>(SPEC.answers(slug));
     return r?.ok && g ? mend(groupReplay(r.data, g.find), a?.ok ? groupAnswers(a.data, g.find) : null) : null;
-  }
-  private proof(): Proof | null {
-    const have = this.kv.get<{ mark: string; proof: Proof }>("proof");
-    return have?.mark.startsWith(`${LOOK_AT_PROOF}:`) ? have.proof : null;
   }
 
   /**
@@ -331,6 +367,7 @@ export class Shelf extends DurableObject<Env> {
         surface: at,
         asked: d.matrix.asked,
         question: d.answers.question,
+        text: d.answer.text,
         rows,
         surfaces: d.matrix.surfaces,
         replay: d.replay,
@@ -343,6 +380,7 @@ export class Shelf extends DurableObject<Env> {
       surfaces: first?.ok ? first.data.surfaces : [],
       total: cat.ok ? cat.data.items.filter((c) => c.brands > 0).length : 0,
       proof: this.proof(),
+      news: this.proved()?.news ?? [],
     };
   }
 
@@ -522,7 +560,7 @@ export class Shelf extends DurableObject<Env> {
     if (cat.ok) {
       const have = new Set(this.lib.shelf());
       for (const c of cat.data.items.filter((x) => x.brands > 0)) {
-        if (!have.has(c.key)) continue;
+        if (!have.has(c.key) || !buyable(c.key)) continue;
         paths.push(`/c/${c.key}`);
         const qs = this.lib.peek<Questions>(SPEC.questions(c.key)),
           g = this.peekGroup(c);

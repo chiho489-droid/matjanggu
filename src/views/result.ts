@@ -6,8 +6,7 @@ import { againLine, headline } from "../domain/headline.ts";
 import type { Named } from "../domain/names.ts";
 import { reasonFor } from "../domain/reasons.ts";
 import { reask } from "../domain/reask.ts";
-import { everyWeek } from "../domain/repeat.ts";
-import { plainText, spots } from "../domain/paper.ts";
+import { everyWeek, weeksOf } from "../domain/repeat.ts";
 import { since, type Since } from "../domain/since.ts";
 import { brandOf, judgeOn, missed, type Brand, type JudgedBrand } from "../domain/verdict.ts";
 import type { Answers, Matrix, Replay } from "../genrank.ts";
@@ -20,18 +19,18 @@ import {
   basis,
   dots,
   drum,
+  flipper,
   from,
   leftRate,
-  markKey,
   markTag,
   md,
+  paintKey,
+  painted,
   proofLine,
   rate,
   replayBlock,
   span,
-  steady,
-  times,
-  voices,
+  type Track,
 } from "./parts.ts";
 
 /** told: 되물을 때 우리가 알려 준 이름(알려 주기를 켰을 때만). AI가 그대로 받아 적었을 수 있으므로 제목의 수에서 뺀다. */
@@ -153,48 +152,51 @@ function wordsOn(
 }
 
 /** 지난번에 본 뒤로 달라진 점. 처음 온 사람에게는 한 주 전과 견준 것을 보인다. */
-function sinceLine(d: Since, came: boolean): Raw {
+function sinceLine(d: Since, came: boolean, sample: boolean): Raw {
   const { all, again } = d.kept,
     then = md(d.then),
-    now = md(d.now);
-  const score = !all
-    ? ""
-    : came
-      ? `${then} 주에 남겨 둔 이름 ${all}개 중 ${again}개가 ${now} 주에도 나왔어요. `
-      : `이 이름들 가운데 ${then} 주까지 늘 나오던 ${all}개 중 ${again}개가 다음 주인 ${now} 주에도 나왔어요. `;
-  return html`<b>${score}</b>${
-    d.moved.length
-      ? html`그사이 판정이 바뀐 이름: ${d.moved.map((x, i) => html`${i ? ", " : ""}<b>${x.name}</b> ‘${MARK[x.was].word}’ → ‘${MARK[x.is].word}’`)}. `
-      : "그사이 판정이 바뀐 이름은 없어요. "
-  }`;
+    now = md(d.now),
+    moved = d.moved.length
+      ? html`${d.moved.map((x, i) => html`${i ? ", " : ""}<b>${x.name}</b> ‘${MARK[x.was].word}’ → ‘${MARK[x.is].word}’`)}`
+      : null;
+  if (came && d.early)
+    return html`<b>아직 새 기록이 나오기 전이에요.</b> 다음 기록은 월요일에 나옵니다. 지금은 ${now} 주까지의 기록이에요.`;
+  // 예시는 지금 주의 답에서 이름을 뽑은 것이라, 그 주에 또 나왔다고 말하면 당연한 말이 된다.
+  const score =
+    !all || (sample && !came)
+      ? ""
+      : `${came ? `${then} 주에 남겨 둔 이름 ${all}개` : `${then} 주까지 늘 나오던 이름 ${all}개`}${again === all ? "가 모두" : again ? ` 가운데 ${again}개가` : "는"} ${now} 주 답에${again ? "도 나왔어요. " : " 나오지 않았어요. "}`;
+  return html`${score ? html`<b>${score}</b>` : ""}${moved ? html`${then} 주와 견주어 판정이 바뀐 이름: ${moved}.` : `${then} 주와 견주어 판정이 바뀐 이름은 없어요.`}`;
 }
 
 /** 받은 답의 글에 판정을 바로 표시한다. 예시는 서버가, 붙여 넣은 글은 브라우저가 채운다. */
 export const aliases = (b: Brand): string[] =>
   [...new Set([b.name, ...(b.names ?? []), ...(b.members ?? []).map((x) => x.name)])].slice(0, 12);
-export function paperText(text: string, rows: { mark: Mark; names: string[] }[]): Raw {
-  return html`${spots(
-    plainText(text),
-    rows.map((x) => x.names),
-  ).map((x) => (x.i === null ? x.text : html`<mark class="k k-${rows[x.i]!.mark}" data-i="${x.i}">${x.text}</mark>`))}`;
+/** 이 답에는 없지만, 그 AI에게 같은 질문을 매주 물었을 때 절반 넘게 나온 이름. 다시 물었으면 받았을 이름이다. */
+export function extraNames(r: Replay | null, ai: string | undefined, have: ReadonlySet<string>): { name: string; hit: boolean[] }[] {
+  return (r?.names ?? [])
+    .flatMap((n) => {
+      const w = have.has(n.ref) ? null : weeksOf(r, ai, n.ref);
+      return w && w.said * 2 > w.of ? [{ name: n.name, hit: w.hit, said: w.said }] : [];
+    })
+    .sort((a, b) => b.said - a.said)
+    .slice(0, 2)
+    .map(({ name, hit }) => ({ name, hit }));
 }
 
 /** 이름 하나를 누르면 그 자리에서 펼쳐지는 것 */
 function inside(b: Row, o: { v: CategoryView; m: Matrix; mine: number | null; my: string | null; tails: string[]; all: Named[] }): Raw {
   const { v, m, mine, my } = o,
     a = v.bundle.answers,
-    h = v.bundle.history,
     f = b.field ?? b.j,
-    flow = v.bundle.flow?.by[b.ref],
-    words = wordsOn(b, a, o.tails, o.all, mine === null ? null : m.surfaces[mine]!.id),
-    many = (b.members?.length ?? 1) > 1;
-  return html`<details class="more"><summary>AI들이 한 말과 횟수</summary>${
+    words = wordsOn(b, a, o.tails, o.all, mine === null ? null : m.surfaces[mine]!.id);
+  return html`<details class="more"><summary>AI들이 한 말</summary>${
     words.length
-      ? html`<ul class="quotes">${words}</ul>${from(genrank.question(a!.slug), "이 질문의 답 원문", span(a!.week, a!.week))}`
+      ? html`<ul class="quotes">${words.slice(0, 3)}</ul>${from(genrank.question(a!.slug), "이 질문의 답 원문", span(a!.week, a!.week))}`
       : a
         ? html`<p class="quiet">“${a.question}”의 최근 답에서는 이 이름을 두고 한 말을 찾지 못했어요.</p>`
         : ""
-  }<p class="sum">${b.field ? `이 질문에서는 ${my ? "다른 " : ""}AI ${b.j.others.aisAsked}곳 중 ${b.j.others.ais}곳이 말했어요. ` : ""}‘${v.item.name}’ 질문 ${v.item.questions > 1 ? `${v.item.questions}가지를` : "을"} 모두 합치면 ${my ? "다른 " : ""}AI ${f.others.aisAsked}곳 중 <b>${f.others.ais}곳</b>이 말했고, 답 ${f.others.asked}개 중 ${times(f.others.said, b.least)}에 나왔어요.</p>${voices(m.surfaces, m.asked, b.said, f, mine, b.least)}${markKey}${h ? steady(h.ranks[b.ref], h, many) : ""}${flow ? html`<p class="flow">이 이름이 나온 답이 참고한 곳: ${flow.map((x, i) => html`${i ? ", " : ""}<b>${x.domain}</b> 답 ${x.answers}개`)}</p>` : ""}${from(genrank.category(v.item.key), "이 분야 기록", span(m.from, m.to))}<p class="row-acts"><a href="${genrank.brand(b.ref)}" rel="noopener" target="_blank">GenRank의 ${b.name} 기록</a><a href="/c/${v.item.key}/b/${encodeURIComponent(b.ref)}">${b.name} 화면으로 가기</a></p></details>`;
+  }<p class="sum">${b.field ? `이 질문에서는 ${my ? "다른 " : ""}AI ${b.j.others.aisAsked}곳 중 ${b.j.others.ais}곳이 말했어요. ` : ""}‘${v.item.name}’ 질문 ${v.item.questions > 1 ? `${v.item.questions}가지를` : "을"} 모두 합치면 ${f.others.aisAsked}곳 중 ${f.others.ais}곳입니다.</p><p class="row-acts"><a href="/c/${v.item.key}/b/${encodeURIComponent(b.ref)}">${b.name}의 횟수와 순위 보기</a><a href="${genrank.brand(b.ref)}" rel="noopener" target="_blank">GenRank의 ${b.name} 기록</a></p></details>`;
 }
 
 function gapsBlock(c: Checked, my: string | null, src: Raw): Raw {
@@ -260,6 +262,11 @@ export function resultBody(
   const kept = names("steady"),
     split = names("comes"),
     shaky = names("once", "first", "none"),
+    best = c.rows
+      .filter((x) => !x.told && x.t && x.t.said > 0)
+      .sort((x, y) => y.t!.said / y.t!.of - x.t!.said / x.t!.of)
+      .slice(0, 2)
+      .map((x) => x.name),
     ask = [...split, ...shaky],
     lack = [...c.usual, ...c.others],
     missing = lack.map((g) => g.name),
@@ -268,20 +275,27 @@ export function resultBody(
     twice = c.rows.filter((r) => had.has(r.ref) && r.mark === "steady").map((r) => r.name),
     still = c.usual.filter((g) => had.has(g.ref)).map((g) => g.name);
   const src = picked
-    ? from(genrank.question(picked.slug), "이 질문 기록", every ? span(every.from, every.to) : span(m.from, m.to))
+    ? from(
+        genrank.question(picked.slug),
+        "이 질문 기록",
+        span(every?.from ?? rep?.weeks[0] ?? m.from, every?.to ?? rep?.weeks.at(-1) ?? m.to),
+      )
     : from(genrank.category(key), "이 분야 기록", span(m.from, m.to));
   const askLabel = chat ? (chat.fills ? `${chat.name}에 다시 묻기` : `되물을 말 복사하고 ${chat.name} 열기`) : "AI에 다시 묻기",
     askLink = (label: string) => html`<a class="go" href="#ask" ${chat ? html`data-chat="${chat.tag}"` : ""}>${label}</a>`;
   const searchy = my !== null && /브리핑|개요/.test(my),
-    flip = every !== null && every.of >= 3;
+    flip = every !== null && every.of >= 3,
+    tracks: Track[] = c.rows.map((x) => ({ name: x.name, mark: x.mark, names: aliases(x), hit: weeksOf(rep, myId, x.ref)?.hit ?? null }));
   const how = c.rows.some((x) => x.t?.by === "month") ? ` 이 질문에 자주 나온 이름 열 개에 들지 않는 이름은 최근 4주만 셉니다.` : "";
   return html`<section class="verdict"><div class="wrap verdict-grid"><div class="v-top"><p class="crumb">${topic} 추천 답</p><h1 id="title" data-rows="${c.count}" data-steady="${c.steady}" data-unknown="${unknown}" ${again ? html`data-stay="${c.stay}" data-gone="${c.gone}"` : ""}>${c.title}</h1>
-${o.week && news ? html`<p class="news">${sinceLine(news, true)}</p>` : ""}${again ? againList(m, c.rows, before) : ""}<ul class="todo">${
+${o.week && news ? html`<p class="news">${sinceLine(news, true, o.sample)}</p>` : ""}${again ? againList(m, c.rows, before) : ""}<ul class="todo">${
     again
       ? html`${twice.length ? html`<li><b>남겨 둘 이름</b> ${bolds(twice)}: 두 번 다 나왔고, 기록에서도 늘 나오는 이름이에요.</li>` : ""}${still.length ? html`<li><b>아직 버리지 않을 이름</b> ${bolds(still)}: 이번에 빠졌지만 늘 나오던 이름이에요.</li>` : ""}`
       : kept.length
         ? html`<li><b>남겨 둘 이름</b> ${bolds(kept)}: 네 번 물으면 세 번 이상 나왔어요.</li>`
-        : ""
+        : best.length
+          ? html`<li><b>그나마 자주 나온 이름</b> ${bolds(best)}: 하나를 골라야 한다면 여기부터 값을 보세요.</li>`
+          : ""
   }<li id="check" data-names="${JSON.stringify(ask)}" ${ask.length || unknown ? "" : html`hidden`}><b>한 번 더 물을 이름</b> <span>${bolds(ask)}${unknown ? `${ask.length ? ", " : ""}기록에 없는 이름 ${unknown}개` : ""}</span></li>${silent.length ? html`<li><b>이번에 빠진 이름</b> ${bolds(silent)}: 다시 물으면 늘 나오던 이름이에요.</li>` : ""}</ul>
 <div class="acts">${askLink(askLabel)}<button type="button" class="go go-b" id="share">함께 정할 사람에게 보내기</button></div>
 <p class="say toast" id="say" role="status" aria-live="polite"></p></div>
@@ -291,24 +305,26 @@ ${o.week && news ? html`<p class="news">${sinceLine(news, true)}</p>` : ""}${aga
       return html`<a data-keep href="${to({ ai: i === mine ? null : a.tag })}" ${i === mine ? html`aria-current="true"` : ""}>${a.short}</a>`;
     },
   )}</nav></details>${picked ? html`<details class="who"><summary>${o.assumed ? "물은 말을 몰라 대표 질문으로 봤어요: " : ""}“${picked.question}”</summary><nav class="picker" aria-label="물은 말 고르기">${(v.bundle.questions?.list ?? []).slice(0, 8).map((q) => html`<a data-keep href="${to({ q: q.slug })}" ${q.slug === picked.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav></details>` : ""}</div>
-${flip ? html`<div class="flip" data-weeks="${JSON.stringify(rep!.weeks.filter((_, i) => rep!.by[myId!]!.asked[i]).map((w) => md(w)))}"><button type="button" class="go go-b" id="flip" hidden>${every!.of}주 동안 언제 나왔는지 보기</button><p id="flip-say" role="status" aria-live="polite"></p></div>` : ""}
-<div class="paper" id="paper" ${shown ? "" : html`hidden`}><h2>${shown ? `${my}가 ${md(picked!.week)} 주에 실제로 한 답` : "내가 받은 답"}</h2><p class="paper-key"><span class="k k-steady">늘 나온 이름</span> <span class="k k-comes">드나든 이름</span> <span class="k k-first">어쩌다 나왔거나 처음 본 이름</span></p><div class="paper-text" id="paper-text" tabindex="0" role="region" aria-label="이름에 판정을 표시한 답">${
-    shown
-      ? paperText(
-          shown.text,
-          c.rows.map((x) => ({ mark: x.mark, names: aliases(x) })),
-        )
-      : ""
-  }</div></div></div>
+${
+  flip
+    ? flipper(
+        rep!.weeks.filter((_, i) => rep!.by[myId!]!.asked[i]),
+        tracks,
+        extraNames(rep, myId, new Set([...refs, ...before])),
+        my!,
+      )
+    : ""
+}
+<div class="paper" id="paper" ${shown ? "" : html`hidden`}><h2>${shown ? `${my}가 ${md(picked!.week)} 주에 실제로 한 답` : "내가 받은 답"}</h2>${painted(shown?.text ?? "", tracks)}${paintKey}<p class="note">제품이 아니라 브랜드로 셌어요.</p></div></div>
 <figure class="line"><ul id="lineup" data-week="${v.edition}" data-v="${JSON.stringify(Object.fromEntries(c.rows.map((x) => [x.name, x.mark])))}">${c.rows.map(
     (x) => {
       const buy = priceLink(x.name, topic, goods);
-      return html`<li data-ref="${x.ref}" data-mark="${x.mark}" data-names="${JSON.stringify(aliases(x))}" ${x.t?.by === "weeks" ? html`data-hit="${x.t.hit!.map(Number).join("")}"` : ""}>${drum(leftRate(x.t), rate(x.j.others))}<b>${x.name}</b>${x.told ? html`<span class="tag tag-none">알려 준 이름</span>` : markTag(x.mark)}<span class="row-n">${x.t?.hit ? dots({ of: x.t.of, hit: x.t.hit }) : ""} ${tallyText(x.t, null)}<span class="sr">, ${my ? "다른 " : ""}AI ${x.j.others.aisAsked}곳 중 ${x.j.others.ais}곳이 말함</span></span>${x.mark === "steady" ? html`<a class="buy" href="${buy.href}" rel="noopener" target="_blank">${buy.text}<span class="sr"> (${x.name})</span></a>` : ""}${inside(x, { v, m, mine, my, tails, all: everyone })}</li>`;
+      return html`<li data-ref="${x.ref}" data-mark="${x.mark}" data-names="${JSON.stringify(aliases(x))}" ${x.t?.by === "weeks" ? html`data-hit="${x.t.hit!.map(Number).join("")}"` : ""}>${drum(leftRate(x.t), rate(x.j.others))}<b>${x.name}</b>${x.told ? html`<span class="tag tag-none">알려 준 이름</span>` : markTag(x.mark)}<span class="row-n">${x.t?.hit ? dots({ of: x.t.of, hit: x.t.hit }) : ""} ${tallyText(x.t, null)}<span class="sr">, ${my ? "다른 " : ""}AI ${x.j.others.aisAsked}곳 중 ${x.j.others.ais}곳이 말함</span></span>${html`<a class="buy" href="${buy.href}" rel="noopener" target="_blank">${buy.text}<span class="sr"> (${x.name})</span></a>`}${inside(x, { v, m, mine, my, tails, all: everyone })}</li>`;
     },
-  )}</ul>${c.rows.length ? "" : html`<p class="lead">붙여 넣은 답의 이름이 ‘${topic}’ 상위 이름에 없습니다. 분야가 맞는지 아래에서 봐 주세요.</p>`}<figcaption>${src}<p>${picked ? `까만 점은 ${my ?? "AI들"}에 같은 질문을 물은 주마다 이름이 나왔는지를 뜻해요. 네 번에 세 번 이상 나오면 ‘늘 나와요’입니다.${how}` : "이 분야의 주별 기록을 아직 받지 못했어요. 잠시 뒤에 다시 열면 채워집니다."} 왼쪽 북은 ${my ?? "내 AI"}가 거듭 말한 만큼, 오른쪽 북은 다른 AI들이 말한 만큼 커집니다. <a href="/about">기준 모두 보기</a></p><p>브랜드로 묶어 세었고, AI가 말한 횟수일 뿐 제품의 평가가 아닙니다.</p></figcaption></figure>
+  )}</ul>${c.rows.length ? "" : html`<p class="lead">붙여 넣은 답의 이름이 ‘${topic}’ 상위 이름에 없습니다. 분야가 맞는지 아래에서 봐 주세요.</p>`}<figcaption>${src}<details class="how"><summary>점과 북은 무슨 뜻인가요?</summary><p>${picked ? (my ? `까만 점은 ${my}에게 같은 질문을 물은 주마다 이름이 나왔는지를 뜻해요. 네 번에 세 번 이상 나오면 ‘늘 나와요’입니다.${how}` : "여러 AI에 같은 질문을 매주 물어 받은 답을 모두 합쳐, 그 가운데 몇 개에 나왔는지 셌어요. 위에서 어느 AI의 답인지 고르면 그 AI의 기록으로 다시 가려요.") : "이 분야의 주별 기록을 아직 받지 못했어요. 잠시 뒤에 다시 열면 채워집니다."} 왼쪽 북은 ${my ?? "내 AI"}가 거듭 말한 만큼, 오른쪽 북은 다른 AI들이 말한 만큼 커집니다. <a href="/about">기준 모두 보기</a></p><p>브랜드로 묶어 세었고, AI가 말한 횟수일 뿐 제품의 평가가 아닙니다.</p></details></figcaption></figure>
 <div class="v-more">${
     news || (v.proof && picked)
-      ? html`<div class="fact">${news && !o.week ? html`<p>${sinceLine(news, false)}</p>` : ""}${v.proof ? html`<p class="all">${proofLine(v.proof)} <a href="/about#proof">어떻게 맞춰 봤나</a></p>` : ""}</div>`
+      ? html`<div class="fact">${news && !o.week ? html`<p>${sinceLine(news, false, o.sample)}</p>` : ""}${v.proof && my ? html`<p class="all">${proofLine(v.proof)} <a href="/about#proof">어떻게 맞춰 봤나</a></p>` : ""}${src}</div>`
       : ""
   }<div class="when"><label for="until">언제 살 생각이세요?</label><select id="until">${UNTIL.map(([n, text]) => html`<option value="${n}" ${n === 4 ? html`selected` : ""}>${text}</option>`)}</select><a class="go go-b" data-ics href="/next.ics${here}&w=${edition}&n=4">월요일마다 달력 알림 받기</a><p id="until-say">GenRank는 매주 새로 잽니다. 달력 파일을 열어 넣어 두면, 새 기록이 나온 월요일 아침마다 알려 줘요. 알림의 주소를 열면 그사이 바뀐 이름이 맨 위에 나옵니다.</p></div></div>
 </div></section>
@@ -317,7 +333,6 @@ ${flip ? html`<div class="flip" data-weeks="${JSON.stringify(rep!.weeks.filter((
 ${gapsBlock(c, my, src)}
 <section class="ask" id="ask"><div class="wrap ask-grid"><div><h2>한 번 더 물어보세요</h2><p class="lead">가려낸 결과로 만든 질문입니다. 고쳐서 써도 돼요.${searchy ? ` ${my} 화면에서는 이어 묻기 어려우니, 쓰는 AI 대화창에 앞의 답과 함께 붙여 넣으세요.` : ""}</p><label class="sr" for="reask">되물을 말</label><textarea id="reask" rows="9" data-topic="${topic}" data-kept="${JSON.stringify(kept)}" data-split="${JSON.stringify(split)}" data-shaky="${JSON.stringify(shaky)}" data-missing="${JSON.stringify(missing)}">${reask({ topic, kept, split, shaky, missing, tell: false })}</textarea>${missing.length ? html`<label class="tick"><input type="checkbox" id="tell"> 이 답에 없는 이름도 알려 주고 묻기</label><p class="tick-note">알려 주면 AI가 그대로 받아 적기 쉬워서, 견줄 때 그 이름은 따로 셉니다.</p>` : ""}<div class="chats">${CHATS.map((x) => html`<a class="go${x.tag === myTag ? "" : " go-b"}" href="${x.open("")}" rel="noopener" target="_blank" data-chat="${x.tag}">${x.fills ? `${x.name}에 묻기` : `복사하고 ${x.name} 열기`}</a>`)}<button type="button" class="go go-b" data-copy>복사하기</button></div><p class="tick-note">ChatGPT와 Claude는 새 대화가 열립니다. 새 대화에는 앞의 답이 없으므로, 첫 줄에 추천받은 이름을 적어 넣어요. 쓰던 대화에서 물으려면 복사해서 붙여 넣으세요.</p></div>
 <form id="again" data-refs="${refs.join(",")}" data-key="${key}" data-ai="${myTag ?? ""}"><h2>새 답을 받았다면</h2><p class="lead">여기에 붙여 넣으면 무엇이 남고 무엇이 바뀌었는지 견줘 드려요.</p><label class="sr" for="next">되물어 받은 새 답</label><textarea id="next" rows="9" maxlength="20000" placeholder="되물어 받은 새 답을 붙여 넣으세요."></textarea><div id="again-read" class="read" hidden></div><button type="submit" class="go">지난 답과 견주기</button><p class="say" id="again-say" role="status" aria-live="polite"></p></form></div></section>
-<div class="wrap folds">${rep ? html`<details><summary>주마다 몇 번째로 나왔는지 표로 보기</summary>${replayBlock(rep, m, mine, [], new Set(refs), () => "", "내 답", true)}</details>` : ""}<details><summary>AI들이 참고한 곳</summary>${sourcesBlock(v.bundle.sources, topic, key)}</details><details><summary>AI들이 실제로 한 말</summary>${questionsBlock(key, v.bundle.questions?.list)}</details>
-<details><summary>‘${topic}’ 이야기가 아닌가요?</summary><p>분야를 다시 고르면 같은 답으로 새로 가려냅니다.</p><form id="swap" class="search" data-refs="${refs.join(",")}"><label class="sr" for="swap-q">분야 이름</label><input id="swap-q" list="topics" autocomplete="off" placeholder="분야 이름" required><datalist id="topics"></datalist><button type="submit">바꾸기</button></form></details>${aiHelp}</div>
+<div class="wrap folds"><details class="rest"><summary>기록 더 보기: 주별 표, 참고한 곳, AI들의 답 원문</summary>${rep ? html`<details><summary>주마다 몇 번째로 나왔는지 표로 보기</summary>${replayBlock(rep, m, mine, [], new Set(refs), () => "", "내 답", true)}</details>` : ""}<details><summary>AI들이 참고한 곳</summary>${sourcesBlock(v.bundle.sources, topic, key)}</details><details><summary>AI들이 실제로 한 말</summary>${questionsBlock(key, v.bundle.questions?.list)}</details>${aiHelp}</details><details><summary>‘${topic}’ 이야기가 아닌가요?</summary><p>분야를 다시 고르면 같은 답으로 새로 가려냅니다.</p><form id="swap" class="search" data-refs="${refs.join(",")}"><label class="sr" for="swap-q">분야 이름</label><input id="swap-q" list="topics" autocomplete="off" placeholder="분야 이름" required><datalist id="topics"></datalist><button type="submit">바꾸기</button></form></details></div>
 <section class="wrap">${basis({ from: m.from, to: m.to, old, key })}<p class="ends"><a href="/c/${key}">‘${topic}’ 전체 기록 보기</a><a href="/?again=1#tool">다른 답 가려내기</a></p></section>`;
 }

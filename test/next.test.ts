@@ -6,7 +6,7 @@ import { eul, neun, quoteEul } from "../src/domain/josa.ts";
 import { markOf, tallyOf, tallyText } from "../src/domain/again.ts";
 import { ofTen, prove } from "../src/domain/proof.ts";
 import { groupReplay, mend } from "../src/domain/group.ts";
-import { plainText, spots } from "../src/domain/paper.ts";
+import { digest, plainText, spots } from "../src/domain/paper.ts";
 import { since } from "../src/domain/since.ts";
 import { toReplay } from "../src/genrank.ts";
 import { ics, nextMonday } from "../src/ics.ts";
@@ -137,7 +137,12 @@ test("지난번에 본 뒤로 바뀐 판정과, 남겨 둔 이름이 또 나왔�
   assert.deepEqual(d.moved, [{ name: "새로", was: "once", is: "comes" }]);
   assert.equal(since(r, "x", names, "2026-12-06")!.then, "2026-12-06", "지난번에 본 주와 견준다");
   assert.equal(since(r, "x", names, "2026-12-27")!.then, "2026-12-20", "그 뒤로 새 기록이 없으면 한 주 전과 견준다");
-  assert.equal(since(r, undefined, names, null), null);
+  assert.equal(since(r, "x", names, "2026-12-27")!.early, true, "새 기록이 나오기 전이면 그렇다고 알린다");
+  assert.deepEqual(
+    [since(r, undefined, names, null)!.kept.all, since(r, undefined, names, null)!.moved.length],
+    [0, 1],
+    "AI를 몰라도 합친 기록으로 바뀐 판정은 말한다",
+  );
 });
 test("글에서 이름의 자리를 찾는다: 긴 이름부터, 띄어쓰기가 달라도, 로마자는 낱말로만", () => {
   const got = spots("1. 맑은고래 샘3 추천. LG전자와 lg 그램, algae는 아님", [
@@ -154,7 +159,27 @@ test("글에서 이름의 자리를 찾는다: 긴 이름부터, 띄어쓰기가
   );
   assert.equal(got.map((x) => x.text).join(""), "1. 맑은고래 샘3 추천. LG전자와 lg 그램, algae는 아님");
   assert.deepEqual(spots("글", []), [{ text: "글", i: null }]);
+  const inside = spots("이탈리안 가죽, 벨트를 조이면 됩니다. 리안은 가볍고 조이는 튼튼합니다", [["리안"], ["조이"]]);
+  assert.deepEqual(
+    inside.flatMap((x) => (x.i === null ? [] : [x.text + x.i])),
+    ["리안0", "조이1"],
+    "다른 낱말의 일부는 칠하지 않는다",
+  );
   assert.equal(plainText("## 추천\n**가온샘**: [공식](https://x.test)"), "추천\n가온샘: 공식");
+});
+test("긴 글에서는 이름마다 처음 나온 줄만 뽑고, 앞이 길면 줄인다", () => {
+  const got = digest(
+    "고르는 기준을 먼저 볼게요\n1. 맑은고래: 조용함\n맑은고래는 무난합니다\n여러 후기를 살펴보고 값과 설치까지 따져 보니 가장 무난한 것은 물빛 상점이었습니다",
+    [["맑은고래"], ["물빛상점"]],
+  );
+  assert.deepEqual(
+    got.map((r) => r.map((x) => x.text).join("")),
+    ["1. 맑은고래: 조용함", "…고 값과 설치까지 따져 보니 가장 무난한 것은 물빛 상점이었습니다"],
+  );
+  assert.deepEqual(
+    got.map((r) => r.find((x) => x.i !== null)!.i),
+    [0, 1],
+  );
 });
 test("4주의 답으로 확인되는 주만 채운다", () => {
   const r = turn("q", { 가: [1, null, null, null, null, null], 나: [2, 1, 1, 1, 1, 1] }),

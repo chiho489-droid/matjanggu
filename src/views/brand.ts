@@ -46,7 +46,7 @@ export function brandBody(v: CategoryView, m: Matrix, b: Brand): Raw {
         return q ? [{ ai: aiTag(x.ai).short, q }] : [];
       })
     : [];
-  return html`<section class="wrap head"><p class="crumb"><a href="/c/${key}">${topic}</a></p><h1>${b.name}, AI들은 얼마나 자주 추천하나</h1><p class="lead">${brandLine(b, m, topic)} 횟수일 뿐 제품의 평가가 아닙니다.</p>${from(genrank.brand(b.ref), `${b.name} 기록`, span(m.from, m.to))}
+  return html`<section class="wrap head"><p class="crumb"><a href="/c/${key}">${topic}</a></p><h1>${b.name}, AI들은 얼마나 자주 추천하나</h1><p class="lead">${brandLine(b, m, topic)} 횟수일 뿐, 좋다는 평가가 아닙니다.</p>${from(genrank.brand(b.ref), `${b.name} 기록`, span(m.from, m.to))}
 <p class="acts"><a class="go go-a" href="/?topic=${encodeURIComponent(topic)}#tool">이 이름이 든 답 붙여 넣기</a><a class="go go-b" href="${buy.href}" rel="noopener" target="_blank">${buy.text}</a></p></section>
 ${
   r && weeks.some((x) => x.w.said)

@@ -2,7 +2,7 @@ import { aiTag } from "./ai.ts";
 import type { Matrix } from "./genrank.ts";
 import { OFFICIAL } from "./genrank.ts";
 import { Shelf, type Env, type Miss } from "./shelf.ts";
-import { categoryBody, categoryLine } from "./views/category.ts";
+import { categoryBody, categoryLine, categoryTitle } from "./views/category.ts";
 import { homeBand, homeBody } from "./views/home.ts";
 import type { Raw } from "./views/html.ts";
 import { page } from "./views/layout.ts";
@@ -105,9 +105,9 @@ export default {
           image: "/og/home.png",
           title: "맞장구: AI가 골라 준 그 물건, 다음 주에도 추천할까?",
           description:
-            "사기 전에 AI의 추천 답을 붙여 넣으면, 늘 나오는 이름과 이번에만 나온 이름을 가려 드려요. 값 알아보기와 다시 묻기까지 이어집니다. 출처: GenRank.com",
-          band: homeBand(f),
-          body: homeBody(f, mock),
+            "사기 전에 AI의 추천 답을 붙여 넣으면, 매주 다시 물어도 늘 나오는 이름과 어쩌다 나온 이름을 가려 드려요. 값 알아보기와 다시 묻기까지 이어집니다. 출처: GenRank.com",
+          band: homeBand(f, mock),
+          body: homeBody(f),
           script: "home",
           cache: f.shelf.length ? FRESH : "no-store",
         });
@@ -221,7 +221,7 @@ export default {
         const name = got.data.item.name;
         return show({
           image: `/og/c/${cat[1]}.png`,
-          title: `${name}, 다음 주에도 AI가 추천할 이름은? | 맞장구`,
+          title: `${categoryTitle(got.data)} | 맞장구`,
           description: categoryLine(got.data, m.data),
           body: categoryBody(got.data, m.data, m.old, surfaceOf(m.data, ask.get("ai"))),
         });
@@ -248,7 +248,7 @@ export default {
         return show({
           image: "/og/about.png",
           title: "어떻게 세나, 정말 맞나 | 맞장구",
-          description: "늘 나오는 이름과 드나드는 이름을 가르는 기준, 지난 기록으로 맞춰 본 결과, 자료 출처와 개인정보를 적었습니다.",
+          description: "늘 나오는 이름과 오락가락하는 이름을 가르는 기준, 지난 기록으로 맞춰 본 결과, 자료 출처와 개인정보를 적었습니다.",
           body: aboutBody(...(await Promise.all([shelf.status(), shelf.tried()]).then(([x, t]) => [x, x.proof, t] as const))),
         });
 

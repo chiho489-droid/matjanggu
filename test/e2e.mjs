@@ -186,7 +186,7 @@ try {
     );
     await p.locator("#lineup .more summary").first().click();
     ok(
-      /이 질문에서는 다른 AI \d곳 중 \d곳이 말했어요\. .*질문 3가지를 모두 합치면 다른 AI \d곳 중 \d곳이 말했고, 답 \d+개 중/.test(
+      /이 질문에서는 다른 AI \d곳 중 \d곳이 말했어요\. .*질문 3가지를 모두 합치면 \d곳 중 \d곳입니다/.test(
         await p.locator(".more .sum").first().innerText(),
       ),
       "이름을 누르면 그 자리에서 분야 전체의 기록이 펼쳐진다",
@@ -203,7 +203,7 @@ try {
       await p.locator("#check").innerText(),
     );
     ok(
-      /네 번에 세 번 이상 나오면 ‘늘 나와요’/.test(await p.locator(".line figcaption").innerText()),
+      /네 번에 세 번 이상 나오면 ‘늘 나와요’/.test(await p.locator(".line figcaption").textContent()),
       "판정 기준이 결과 카드에 있다",
       await p.locator(".line figcaption").innerText(),
     );
@@ -249,29 +249,32 @@ try {
       "그 판정이 다음 주에도 맞았는지 말한다",
       await p.locator(".fact").innerText(),
     );
-    await p.click("#flip");
+    await p.locator("#flip-names").scrollIntoViewIfNeeded();
     await p.waitForFunction(() => document.querySelectorAll("#lineup .dots .now").length > 0);
     ok(
-      /주의 답: /.test(await p.locator("#flip-say").textContent()),
-      "내 이름들이 주마다 드나드는 모습을 넘겨 본다",
+      /주에 물었을 때: /.test(await p.locator("#flip-say").textContent()),
+      "칠한 이름들이 저절로 한 주씩 넘어간다",
       await p.locator("#flip-say").textContent(),
     );
     await p.click("#flip");
-    ok((await p.locator("#lineup > li.off").count()) === 0, "멈추면 처음 모습으로 돌아온다");
+    ok((await p.locator("#lineup > li.off, .k.off").count()) === 0, "멈추면 처음 모습으로 돌아온다");
     ok(
       /query=/.test(await p.locator("#lineup .buy").first().getAttribute("href")) &&
-        /genrank\.com\/ko-kr\/e\//.test(await p.locator("#lineup .more .row-acts a").first().getAttribute("href")),
+        /genrank\.com\/ko-kr\/e\//.test(await p.locator("#lineup .more .row-acts a").nth(1).getAttribute("href")),
       "남겨 둔 이름은 값 알아보기로, 이름마다 GenRank 기록으로 이어진다",
     );
     ok(
       (await p.locator("#paper-text .k-steady").count()) >= 1 &&
         /없는샘물/.test((await p.locator("#paper-text .k-none").allTextContents()).join()),
-      "내가 붙여 넣은 글 위에 판정이 표시된다",
+      "내가 붙여 넣은 글 위에 판정이 칠해진다",
       await p.locator("#paper-text").innerText(),
     );
-    ok(/hunter2/.test(await p.locator("#paper-text").textContent()), "표시한 글은 붙여 넣은 그대로다(기기 안에서만)");
     ok(
-      /다음 주인 12월 27일 주에도 나왔어요|판정이 바뀐 이름/.test(await p.locator(".fact").innerText()),
+      /hunter2/.test(await p.locator("#paper-full").textContent()) && !/hunter2/.test(await p.locator("#paper-text").textContent()),
+      "줄인 글에는 이름이 든 줄만, 전체 보기에는 붙여 넣은 그대로(기기 안에서만)",
+    );
+    ok(
+      /12월 27일 주 답에|판정이 바뀐 이름/.test(await p.locator(".fact").innerText()),
       "한 주 전과 견주어 달라진 점을 말한다",
       await p.locator(".fact").innerText(),
     );
@@ -336,7 +339,7 @@ try {
       )
     ).text();
     ok(
-      /<p class="news">.*12월 13일 주에 남겨 둔 이름 \d+개 중 \d+개가 12월 27일 주에도 나왔어요/.test(back.replace(/\n/g, " ")),
+      /<p class="news">.*12월 13일 주에 남겨 둔 이름 \d+개(?:가 모두| 가운데 \d+개가|는) 12월 27일 주 답에/.test(back.replace(/\n/g, " ")),
       "알림으로 다시 열면 그사이 달라진 점이 맨 위에 나온다",
     );
     const blind = await (await fetch(`${APP}/r?c=products-home-water&ai=chatgpt&b=${encodeURIComponent("달토끼정수")}`)).text();
@@ -400,7 +403,7 @@ try {
     await p.reload();
     await p.locator("#past .moved").waitFor();
     ok(
-      /새 기록에서 달라졌어요: .*‘어쩌다 나와요’ → ‘(?:늘 나와요|드나들어요)’/.test(await p.locator("#past .moved").innerText()),
+      /새 기록에서 달라졌어요: .*‘어쩌다 나와요’ → ‘(?:늘 나와요|오락가락해요)’/.test(await p.locator("#past .moved").innerText()),
       "다시 오면 새 기록에서 달라진 이름을 알려 준다",
       await p.locator("#past .moved").innerText(),
     );
@@ -414,25 +417,26 @@ try {
       p = watch(await ctx.newPage());
     await p.goto(APP);
     ok(
-      (await p.locator(".proof .tens li").count()) >= 2 && /10개 중 \d+개/.test(await p.locator(".proof .tens").innerText()),
+      (await p.locator("#proof .tens li").count()) >= 2 && /10개 중 \d+개/.test(await p.locator("#proof .tens").innerText()),
       "제목의 물음에 지난 기록으로 맞춰 본 숫자로 답한다",
-      await p.locator(".proof").innerText(),
-    );
-    const stay = () => p.locator("#lots .stay").count(),
-      first = await stay();
-    for (let i = 0; i < 7; i++) {
-      await p.focus("#draw-go");
-      await p.keyboard.press("Enter");
-    }
-    ok(
-      (await stay()) < first && /내내 나온 이름은/.test(await p.locator("#draw-say").textContent()),
-      "다시 물어볼수록 내내 남은 이름이 줄어든다",
-      `${first} → ${await stay()}`,
+      await p.locator("#proof").innerText(),
     );
     ok(
-      (await p.locator(".mini .tag-steady").count()) > 0 && (await p.locator(".mini .tag-comes").count()) > 0,
-      "첫 화면 예시에는 늘 나오는 이름과 드나드는 이름이 함께 있다",
+      (await p.locator("#demo .k-steady").count()) > 0 && (await p.locator("#demo .k-comes").count()) > 0,
+      "첫 화면의 실제 답에 늘 나온 이름과 오락가락한 이름이 함께 칠해져 있다",
     );
+    await p.waitForFunction(() => document.querySelectorAll("#demo .off").length > 0);
+    ok(true, "누르지 않아도 주마다 이름이 꺼지고 켜진다");
+    await p.waitForFunction(() => /내내 나온 이름은/.test(document.getElementById("flip-say").textContent), null, { timeout: 15000 });
+    ok(
+      (await p.locator("#demo .off").count()) === 0,
+      "끝까지 넘기면 한 주도 빠지지 않은 이름을 말한다",
+      await p.locator("#flip-say").textContent(),
+    );
+    await p.focus("#flip");
+    await p.keyboard.press("Enter");
+    ok(/멈추기/.test(await p.locator("#flip").textContent()), "자판으로 다시 넘기고 멈출 수 있다");
+    await p.keyboard.press("Enter");
     await p.getByRole("link", { name: "예시 결과 보기" }).focus();
     await p.keyboard.press("Enter");
     await p.waitForURL(/\/r\?/);
@@ -451,7 +455,8 @@ try {
     await p.fill("#q", "커피");
     await p.keyboard.press("Enter");
     await p.getByRole("link", { name: "커피 프랜차이즈" }).click();
-    await p.locator(".picker").getByText("Claude").click();
+    await p.locator("summary", { hasText: "한 AI에게만 묻는다면" }).click();
+    await p.locator("#mine .picker").getByText("Claude").click();
     await p.waitForURL(/ai=claude/);
     ok(/Claude만 쓰면 놓치는 이름/.test(await p.locator("#mine").innerText()), "한 AI만 쓸 때 놓치는 이름");
     await p.locator(".qs a").first().click();

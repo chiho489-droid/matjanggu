@@ -1,5 +1,6 @@
 import { aiTag } from "../ai.ts";
 import { MARK, type Mark, type Tally } from "../domain/again.ts";
+import { digest, plainText, spots, type Spot } from "../domain/paper.ts";
 import { ofTen, type Group, type Proof } from "../domain/proof.ts";
 import { OFTEN, type Judged, type Side, type Surface } from "../domain/verdict.ts";
 import type { History, Matrix, Question, Replay } from "../genrank.ts";
@@ -40,13 +41,13 @@ export const markTag = (m: Mark): Raw => html`<span class="tag tag-${m}">${MARK[
 
 /** 검산을 한 문장으로 */
 export const proofLine = (p: Proof): string =>
-  `모든 질문을 맞춰 보면, 받은 답에서 늘 나오던 이름은 10개 중 ${ofTen(p.groups.steady)}개, 드나들던 이름은 ${ofTen(p.groups.comes)}개, 어쩌다 나온 이름은 ${ofTen(p.groups.once)}개가 다음 주에도 나왔어요.`;
+  `모든 질문을 맞춰 보면, 받은 답에서 늘 나오던 이름은 10개 중 ${ofTen(p.groups.steady)}개, 오락가락하던 이름은 ${ofTen(p.groups.comes)}개, 어쩌다 나온 이름은 ${ofTen(p.groups.once)}개가 다음 주에도 나왔어요.`;
 
 const TEN: [Group, string][] = [
   ["steady", "늘 나오던 이름"],
-  ["comes", "드나들던 이름"],
+  ["comes", "오락가락하던 이름"],
   ["once", "어쩌다 나온 이름"],
-  ["first", "처음 본 이름"],
+  ["first", "기록에 없던 이름"],
 ];
 /** 열 개면 몇 개가 다시 나왔나를 북 열 개로 보인다. */
 export function proofBlock(p: Proof, full = false): Raw {
@@ -93,7 +94,7 @@ export function steady(ranks: (number | null)[] | undefined, h: Pick<History, "w
         `<rect class="${r !== null && r <= 10 ? "on" : "off"}" x="${i * w}" y="1" width="11" height="14" rx="2"><title>${md(h.weeks[i] ?? "")} 주: ${r === null ? "순위 밖" : `${r}위`}</title></rect>`,
     )
     .join("");
-  return html`<div class="steady"><svg viewBox="0 0 ${n * w} 16" width="${n * w}" height="16" role="img" aria-label="최근 ${n}주 가운데 ${inTop}주 10위 안">${raw(boxes)}</svg><span>${brief ? "" : "GenRank 순위"}${many && !brief ? "(묶은 이름 가운데 가장 높은 것)" : ""}${brief ? "" : ": "}최근 ${n}주 가운데 <b>${inTop}주</b> 10위 안${last ? html`, 지금 ${last}위` : ", 지금은 순위 밖"}${n > 1 ? html` (${n - 1}주 전에는 ${ranks[0] ? `${ranks[0]}위` : "순위 밖"})` : ""}</span>${h.cut && !brief ? html` <span class="note">그 앞 주는 재는 방법이 달라 잇지 않았어요.</span>` : ""}</div>`;
+  return html`<div class="steady"><svg viewBox="0 0 ${n * w} 16" width="${n * w}" height="16" role="img" aria-label="최근 ${n}주 가운데 ${inTop}주 10위 안">${raw(boxes)}</svg><span>${brief ? "" : "GenRank 순위"}${many && !brief ? "(묶은 이름 가운데 가장 높은 것)" : ""}${brief ? "" : ": "}최근 ${n}주 가운데 <b>${inTop}주</b> 10위 안${html`, ${md(h.weeks.at(-1) ?? null)} 주 ${last ? `${last}위` : "순위 밖"}`}${n > 1 ? html` (${n - 1}주 전에는 ${ranks[0] ? `${ranks[0]}위` : "순위 밖"})` : ""}</span>${h.cut && !brief ? html` <span class="note">그 앞 주는 재는 방법이 달라 잇지 않았어요.</span>` : ""}</div>`;
 }
 
 /** 같은 질문을 매주 다시 물었을 때 이름이 어떻게 드나드는지. 답 하나가 제비 한 번이라는 것을 눈으로 보인다. */
@@ -128,7 +129,7 @@ export function replayBlock(
     .sort((a, b) => b.times - a.times);
   const always = rows.filter((x) => x.times === weeks.length).length;
   if (!rows.length) return html``;
-  return html`<section class="wrap" id="replay"><h2>${ai}에 같은 질문을 매주 한 번씩 물었더니</h2><p class="lead">${text ? html`질문은 “${text}”입니다. ` : ""}이 질문에 자주 나오는 이름 ${rows.length}개 가운데 ${always ? html`<b>${weeks.length}주 내내 나온 이름은 ${always}개</b>${always < rows.length / 2 ? "뿐이에요" : "예요"}` : html`<b>한 주도 빠지지 않은 이름은 없어요</b>`}.${mine === null ? ` 답을 준 AI를 고르지 않아 ${ai}의 기록을 보여 드려요.` : ""}</p>${questions.length > 1 ? html`<nav class="picker" aria-label="다른 질문으로 보기"><span>다른 질문으로 보기</span>${questions.slice(0, 8).map((q) => html`<a data-keep="replay" href="${link(q.slug)}#replay" ${q.slug === r.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav>` : ""}
+  return html`<section class="wrap" id="replay"><h2>${ai}에게 같은 질문을 매주 한 번씩 물었더니</h2><p class="lead">${text ? html`질문은 “${text}”입니다. ` : ""}이 질문에 자주 나오는 이름 ${rows.length}개 가운데 ${always ? html`<b>${weeks.length}주 내내 나온 이름은 ${always}개</b>${always < rows.length / 2 ? "뿐이에요" : "예요"}` : html`<b>한 주도 빠지지 않은 이름은 없어요</b>`}.${mine === null ? ` 답을 준 AI를 고르지 않아 ${ai}의 기록을 보여 드려요.` : ""}</p>${questions.length > 1 ? html`<details class="who"><summary>다른 질문으로 보기 (${questions.length}개)</summary><nav class="picker" aria-label="다른 질문으로 보기">${questions.slice(0, 8).map((q) => html`<a data-keep="replay" href="${link(q.slug)}#replay" ${q.slug === r.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav></details>` : ""}
 <div class="scroll" tabindex="0" role="region" aria-label="${ai}의 주별 답에 나온 이름 표"><table class="replay"><thead><tr><th scope="col">이름</th>${weeks.map((w) => html`<th scope="col">${mdShort(r.weeks[w]!)}</th>`)}</tr></thead><tbody>${rows.map(
     (x) =>
       html`<tr class="${have.has(x.ref) ? "mine" : ""}"><th scope="row">${x.name}${have.has(x.ref) ? html`<span class="sr"> (${whose}에 있음)</span>` : ""}</th>${weeks.map(
@@ -140,7 +141,7 @@ export function replayBlock(
         },
       )}</tr>`,
   )}</tbody></table></div>
-${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[weeks[0]!]!, r.weeks[weeks.at(-1)!]!))}<p class="note">숫자는 그 주의 답에서 이름이 나온 차례입니다. 빈칸은 그 주의 답에서 뽑힌 이름에 없는 주예요. 답을 받지 못했거나 이름이 하나도 뽑히지 않은 주는 뺐어요.${have.size ? ` 붉은 줄은 ${whose}에 있는 이름입니다.` : ""}${alone ? "" : " 이 화면의 다른 횟수는 이 분야의 질문을 모두 합친 것이고, 이 표는 그중 질문 하나만 본 것입니다."} 그사이 검색 결과나 AI가 바뀐 영향도 들어 있어요. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다. GenRank가 매주 한 번씩 물은 기록이며, 이 질문에서 가장 자주 나온 이름 10개까지만 보고 제품 이름은 브랜드로 묶어서, 차례가 건너뛰기도 합니다.</p></section>`;
+${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[weeks[0]!]!, r.weeks[weeks.at(-1)!]!))}<p class="note">숫자는 그 주의 답에서 이름이 나온 차례입니다. 빈칸은 그 주의 답에서 뽑힌 이름에 없는 주예요. 답을 받지 못했거나 이름이 하나도 뽑히지 않은 주는 뺐어요.${have.size ? ` 붉은 줄은 ${whose}에 있는 이름입니다.` : ""}${alone ? "" : " 이 화면의 다른 횟수는 이 분야의 질문을 모두 합친 것이고, 이 표는 그중 질문 하나만 본 것입니다."} 그사이 검색 결과나 AI가 바뀐 영향도 들어 있어요. GenRank가 묻는 AI가 새 버전으로 바뀌었으면 바뀐 뒤의 주만 셉니다. GenRank가 매주 한 번씩 물은 기록이며, 이 질문에서 가장 자주 나온 이름 10개까지만 보고 제품 이름은 브랜드로 묶어서, 차례가 건너뛰기도 합니다.</p></section>`;
 }
 
 /** 이름만으로는 무엇인지 알기 어려운 AI들 */
@@ -205,3 +206,24 @@ export const WHY: Record<string, { title: string; body: string }> = {
     body: "GenRank의 자료 형식이 바뀐 것 같습니다. 잘못된 숫자를 보여 드리지 않으려고 멈췄습니다.",
   },
 };
+
+/** 받은 답에서 이름이 든 줄만 뽑아 판정을 칠한다. 한 주씩 넘기면 이름이 켜지고 꺼진다(client/play.ts). */
+export interface Track {
+  name: string;
+  mark: Mark;
+  names: string[];
+  hit: boolean[] | null;
+}
+const paint = (row: Spot[], tracks: Track[]): Raw =>
+  html`${row.map((x) => (x.i === null ? x.text : html`<mark class="k k-${tracks[x.i]!.mark}" data-i="${x.i}">${x.text}</mark>`))}`;
+export const paintKey = html`<p class="paper-key"><span class="k k-steady">늘 나온 이름</span> <span class="k k-comes">오락가락한 이름</span> <span class="k k-once">어쩌다 나온 이름</span> <span class="k k-first">기록에 없는 이름</span></p>`;
+export function painted(text: string, tracks: Track[]): Raw {
+  const names = tracks.map((x) => x.names),
+    short = digest(text, names);
+  return html`<div class="paper-text" id="paper-text">${short.map((row) => html`<p>${paint(row, tracks)}</p>`)}</div><details class="paper-all"><summary>글 전체 보기</summary><div class="paper-full" id="paper-full">${paint(spots(plainText(text), names), tracks)}</div></details>`;
+}
+/** 넘겨 보기의 단추와 이름 조각. extra: 이 답에는 없지만 그 AI가 자주 말한 이름 */
+export function flipper(weeks: string[], tracks: Track[], extra: { name: string; hit: boolean[] }[], ai: string): Raw {
+  const bits = (h: boolean[] | null): string => (h ?? []).map(Number).join("");
+  return html`<div class="flip" id="flip-box" data-ai="${ai}" data-weeks="${JSON.stringify(weeks.map((w) => md(w)))}" data-tracks="${JSON.stringify(tracks.map((x) => ({ name: x.name, hit: bits(x.hit) })))}" data-extra="${JSON.stringify(extra.map((x) => ({ name: x.name, hit: bits(x.hit) })))}"><p id="flip-say" class="flip-say" role="status" aria-live="polite">${ai}에게 같은 질문을 ${weeks.length}주 동안 물었을 때, 이 이름들이 나왔을까요?</p><ul class="chips-now" id="flip-names" aria-hidden="true">${tracks.filter((x) => x.hit).map((x) => html`<li>${x.name}</li>`)}${extra.map((x) => html`<li class="extra">${x.name}</li>`)}</ul><button type="button" class="go go-b" id="flip" hidden>${weeks.length}주를 한 주씩 넘겨 보기</button></div>`;
+}

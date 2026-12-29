@@ -1,7 +1,8 @@
 /**
  * 검산: 이 판정이 정말 다음 주를 말해 주나.
- * 쓰는 사람의 처지와 똑같이 센다. 어느 주의 답을 '내가 받은 답'으로 보고, 거기 나온 이름을 그 앞 주까지의 기록으로 나눈 다음,
+ * 쓰는 사람의 처지와 비슷하게 센다. 어느 주의 답을 '내가 받은 답'으로 보고, 거기 나온 이름을 그 앞 주까지의 기록으로 나눈 다음,
  * 그다음 주의 답에도 나왔는지 본다. 되는 주마다 해 보고 모두 합친다.
+ * 사이에 빈 주가 있으면 '다음 주'가 아니므로 쓰지 않고, 빠진 주를 채운 기록이 아니라 GenRank가 준 그대로의 기록으로 센다.
  * GenRank가 잰 기록으로 맞장구가 셈한 것이고, 새 주가 나올 때마다 다시 셈한다.
  */
 import type { Replay } from "../genrank.ts";
@@ -33,6 +34,7 @@ export function count(replays: readonly Replay[]): Proof {
       const at = one.asked.flatMap((x, i) => (x ? [i] : []));
       // i: 내가 받은 답으로 보는 주, i + 1: 맞춰 볼 다음 주
       for (let i = BEFORE; i < at.length - 1; i++) {
+        if (at[i + 1] !== at[i]! + 1) continue;
         const next = r.weeks[at[i + 1]!]!;
         for (const n of r.names) {
           const said = (k: number): boolean => (one.order[n.ref]?.[at[k]!] ?? null) !== null;

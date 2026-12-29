@@ -53,7 +53,7 @@ export function confirmNames(
             : r.why
               ? NOTE[r.why]
               : r.ref && norm(r.name) !== norm(r.label)
-                ? `‘${r.name}’ 브랜드로 대조해요`
+                ? `‘${r.name}’ 브랜드로 볼게요`
                 : "";
         if (note) text.append(el("small", note));
         label.append(tick, text);
@@ -120,7 +120,7 @@ export function confirmNames(
     which.id = `${box.id}-q`;
     label.htmlFor = which.id;
     which.append(
-      ...[{ slug: "", text: "이 중에 없어요" }, ...a.questions].map((q) => {
+      ...[{ slug: "", text: "잘 모르겠어요 (대표 질문으로 볼게요)" }, ...a.questions].map((q) => {
         const p = el("option", q.text);
         p.value = q.slug;
         return p;
@@ -134,7 +134,7 @@ export function confirmNames(
         "small",
         a.near
           ? "글을 보고 짐작했어요. 맞는지 봐 주세요. 이 질문을 매주 물은 기록으로 가려요."
-          : "비슷한 질문을 고르면 그 질문을 매주 물은 기록으로 가려요. 고르지 않으면 대표 질문으로 봐요.",
+          : "비슷한 질문을 고르면 그 질문을 매주 물은 기록으로 가려요.",
       ),
     );
   }

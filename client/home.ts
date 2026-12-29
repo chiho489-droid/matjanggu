@@ -1,5 +1,6 @@
 import { $, analyze, fillTopics, getJson, keepJob, lastJob, past, Pick, resultUrl, savePast, say, serviceWorker, Told } from "./common.ts";
 import { confirmNames } from "./confirm.ts";
+import { player } from "./play.ts";
 import { MARK, type Mark } from "../src/domain/again.ts";
 
 const form = $<HTMLFormElement>("tool")!,
@@ -160,39 +161,6 @@ if (list.length) {
   });
   $("history")!.append(wipe);
 }
-/** 같은 질문에 주마다 실제로 한 답을 한 장씩 넘긴다. */
-const draw = $("draw"),
-  lots = $("lots"),
-  told = $("draw-say"),
-  next = $<HTMLButtonElement>("draw-go");
-if (draw && lots && told && next) {
-  const turns = JSON.parse(draw.dataset["turns"] ?? "[]") as { week: string; names: number[] }[];
-  const lis = [...lots.children] as HTMLElement[];
-  let at = 0;
-  const show = (): void => {
-    const now = turns[at]!.names,
-      seen = new Set(turns.slice(0, at + 1).flatMap((t) => t.names));
-    const always = lis.map((_, i) => turns.slice(0, at + 1).every((t) => t.names.includes(i)));
-    lis.forEach((li, i) => {
-      li.className = !seen.has(i) ? "wait" : always[i] ? "stay" : now.includes(i) ? "now" : "out";
-    });
-    // 지금 답에 나온 차례대로, 그다음 꺼진 이름
-    lots.append(...[...now, ...lis.map((_, i) => i).filter((i) => !now.includes(i))].map((i) => lis[i]!));
-    const left = always.filter(Boolean).length,
-      last = at === turns.length - 1;
-    told.textContent =
-      at === 0
-        ? `${turns[0]!.week} 주의 답: 자주 나오는 이름 ${lis.length}개 중 ${now.length}개가 나왔어요. 다음 주에도 나올까요?`
-        : last
-          ? `${left ? `${turns.length}주 내내 나온 이름은 ${left}개${left <= 2 ? "뿐이에요" : "예요"}` : `${turns.length}주 내내 나온 이름은 없어요`}. AI의 답은 한 번만 받아서는 알기 어려워요.`
-          : `${turns[at]!.week} 주의 답: ${now.length}개. 지금까지 한 번도 빠지지 않은 이름은 ${left}개예요.`;
-    next.textContent = last ? "처음부터 다시 보기" : `다음 주 답 보기 (${at + 1}/${turns.length})`;
-  };
-  next.hidden = false;
-  next.addEventListener("click", () => {
-    at = (at + 1) % turns.length;
-    show();
-  });
-  show();
-}
+// 첫 장면: 실제 답에 칠한 이름이 주마다 켜지고 꺼진다.
+player({ auto: true });
 serviceWorker();

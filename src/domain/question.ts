@@ -28,7 +28,9 @@ function keys(text: string, topic: readonly string[]): string[] {
   return [...new Set(out)];
 }
 
-export function nearest(answer: string, questions: readonly Asked[], topic: readonly string[]): string | null {
+export function nearest(answer: string, questions: readonly Asked[], topics: readonly string[]): string | null {
+  // 분야 이름의 말이라도 몇 질문에만 나오면 그 질문의 특징이다: 청소기 분야의 '로봇청소기'
+  const topic = topics.filter((w) => questions.filter((q) => norm(q.text).includes(w)).length > questions.length / 2);
   const all = norm(answer),
     top = norm(answer.slice(0, 260)),
     sets = questions.map((q) => keys(q.text, topic));
@@ -48,5 +50,5 @@ export function nearest(answer: string, questions: readonly Asked[], topic: read
     }))
     .sort((a, b) => b.score - a.score);
   const [one, two] = rank;
-  return one && one.score >= 0.7 && one.score >= (two?.score ?? 0) * 1.25 ? one.slug : null;
+  return one && one.score >= 1.3 && one.score >= (two?.score ?? 0) * 1.5 ? one.slug : null;
 }

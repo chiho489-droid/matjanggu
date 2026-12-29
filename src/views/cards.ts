@@ -21,7 +21,11 @@ export function resultCard(v: CategoryView, m: Matrix, c: Checked): Card {
     rows: c.rows
       .slice(0, 5)
       .map((x) => ({ name: x.name, note: `${MARK[x.mark].word} ${tallyText(x.t, null)}`, left: share(x.t), right: big(rate(x.j.others)) })),
-    foot: foot(span(m.from, m.to)),
+    foot: foot(
+      c.rows.some((x) => x.t?.by === "weeks" || x.t?.by === "pool") && v.bundle.replay
+        ? span(v.bundle.replay.weeks[0] ?? null, v.bundle.replay.weeks.at(-1) ?? null)
+        : span(m.from, m.to),
+    ),
   };
 }
 export function homeCard(f: Front): Card {
@@ -35,7 +39,7 @@ export function homeCard(f: Front): Card {
       left: share(x.t),
       right: big(rate(x.j.others)),
     })),
-    foot: foot(f.demo ? span(f.demo.to, f.demo.to) : ""),
+    foot: foot(f.demo?.replay ? span(f.demo.replay.weeks[0] ?? null, f.demo.replay.weeks.at(-1) ?? null) : ""),
   };
 }
 /** '어떻게 세나'의 그림: 검산한 숫자 */
@@ -52,9 +56,9 @@ export function proofCard(p: Proof | null): Card {
     rows: p
       ? [
           row("늘 나오던 이름", p.groups.steady),
-          row("드나들던 이름", p.groups.comes),
+          row("오락가락하던 이름", p.groups.comes),
           row("어쩌다 나온 이름", p.groups.once),
-          row("처음 본 이름", p.groups.first),
+          row("기록에 없던 이름", p.groups.first),
         ]
       : [],
     foot: foot(p ? span(p.from, p.to) : ""),
@@ -69,15 +73,15 @@ export const findCard = (shelf: { name: string }[]): Card => ({
 export function categoryCard(name: string, m: Matrix, r: Replay | null): Card {
   const steady = poolRows(r, m).slice(0, 5);
   return {
-    over: "매주 물어도 AI들이 말하는 이름",
+    over: "여러 AI에게 매주 물었더니 자주 나온 이름",
     title: name,
     rows: steady.length
-      ? steady.map((x) => ({ name: x.name, note: `${MARK[x.mark].word} ${tallyText(x.t, null)}`, left: null, right: null }))
+      ? steady.map((x) => ({ name: x.name, note: tallyText(x.t, null), left: null, right: null }))
       : m.brands.slice(0, 5).map((b) => {
           const j = judge(b.said, m.asked, null);
           return { name: b.name, note: `AI ${j.others.aisAsked}곳 중 ${j.others.ais}곳`, left: null, right: null };
         }),
-    foot: foot(span(m.from, m.to)),
+    foot: foot(steady.length && r ? span(r.weeks[0] ?? null, r.weeks.at(-1) ?? null) : span(m.from, m.to)),
   };
 }
 export function brandCard(topic: string, m: Matrix, ref: string): Card | null {

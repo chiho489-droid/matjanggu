@@ -1,5 +1,5 @@
 import { againLine, headline } from "../src/domain/headline.ts";
-import { plainText, spots } from "../src/domain/paper.ts";
+import { digest, plainText, spots, type Spot } from "../src/domain/paper.ts";
 import { reask } from "../src/domain/reask.ts";
 import {
   $,
@@ -18,6 +18,7 @@ import {
   Told,
 } from "./common.ts";
 import { confirmNames } from "./confirm.ts";
+import { player } from "./play.ts";
 import { eul } from "../src/domain/josa.ts";
 import { CHATS } from "../src/links.ts";
 
@@ -295,113 +296,55 @@ if (until && untilSay) {
   });
 }
 
-/** 붙여 넣은 글에 판정을 표시한다. 글은 이 기기에만 있어서 서버가 아니라 여기서 한다. */
+/** 붙여 넣은 글에 판정을 칠한다. 글은 이 기기에만 있어서 서버가 아니라 여기서 한다. */
 const paper = $("paper"),
   sheet = $("paper-text"),
+  whole = $("paper-full"),
   myJob = lastJob();
-if (paper && sheet && paper.hidden && myJob?.text && myJob.refs === refsNow().join(",")) {
+if (paper && sheet && whole && paper.hidden && myJob?.text && myJob.refs === refsNow().join(",")) {
   const lis = [...document.querySelectorAll<HTMLElement>("#lineup > li")],
     label = new Map(myJob.labels ?? []);
   const rows = lis.map((li) => ({
-    mark: li.dataset["mark"] ?? "none",
-    names:
-      "odd" in li.dataset
-        ? [li.querySelector("b")!.textContent!]
-        : [...(JSON.parse(li.dataset["names"] ?? "[]") as string[]), label.get(li.dataset["ref"] ?? "") ?? ""],
-  }));
-  sheet.replaceChildren(
-    ...spots(
-      plainText(myJob.text),
-      rows.map((r) => r.names),
-    ).map((x) => {
+      mark: li.dataset["mark"] ?? "none",
+      names:
+        "odd" in li.dataset
+          ? [li.querySelector("b")!.textContent!]
+          : [...(JSON.parse(li.dataset["names"] ?? "[]") as string[]), label.get(li.dataset["ref"] ?? "") ?? ""],
+    })),
+    names = rows.map((r) => r.names);
+  const paint = (xs: Spot[]): Node[] =>
+    xs.map((x) => {
       if (x.i === null) return document.createTextNode(x.text);
       const m = document.createElement("mark");
       m.className = `k k-${rows[x.i]!.mark}`;
       m.dataset["i"] = String(x.i);
       m.textContent = x.text;
       return m;
+    });
+  const short = digest(myJob.text, names);
+  sheet.replaceChildren(
+    ...short.map((row) => {
+      const p = document.createElement("p");
+      p.append(...paint(row));
+      return p;
     }),
   );
-  paper.hidden = false;
+  whole.replaceChildren(...paint(spots(plainText(myJob.text), names)));
+  paper.hidden = !short.length;
 }
 
-// 첫머리에는 이름이 없는 답이 많다. 처음 나온 이름이 보이는 자리까지 내려 둔다.
-const firstMark = sheet?.querySelector<HTMLElement>(".k");
-if (sheet && firstMark) sheet.scrollTop = Math.max(0, firstMark.offsetTop - 36);
-
-/** 내 이름들이 주마다 나왔다 빠졌다 하는 모습을 한 주씩 넘긴다. */
-const flip = $<HTMLButtonElement>("flip"),
-  weekSay = $("flip-say");
-if (flip && weekSay) {
-  const weeks = JSON.parse(flip.parentElement!.dataset["weeks"] ?? "[]") as string[],
-    label = flip.textContent,
-    all = [...document.querySelectorAll<HTMLElement>("#lineup > li")],
-    lis = all.filter((li) => li.dataset["hit"]),
-    marks = [...document.querySelectorAll<HTMLElement>("#paper-text .k")].filter((m) => all[Number(m.dataset["i"])]?.dataset["hit"]),
-    line = $("lineup")!;
-  const nameOf = (li: HTMLElement): string => li.querySelector("b")!.textContent!.trim();
-  // 글이 길어도 한눈에 보이게, 내 이름들을 한 줄로도 켜고 끈다.
-  const row = document.createElement("ul"),
-    chips = lis.map((li) => {
-      const c = document.createElement("li");
-      c.textContent = nameOf(li);
-      return c;
-    });
-  row.className = "chips-now";
-  row.hidden = true;
-  row.setAttribute("aria-hidden", "true");
-  row.append(...chips);
-  weekSay.after(row);
-  let timer = 0,
-    at = -1;
-  const show = (w: number): void => {
-    at = w;
-    const on = lis.filter((li) => li.dataset["hit"]![w] === "1");
-    for (const m of marks) m.classList.toggle("off", !on.includes(all[Number(m.dataset["i"])]!));
-    for (const li of lis) {
-      li.classList.toggle("off", !on.includes(li));
+// 넘겨 보는 동안 아래 목록도 함께 흐려지고, 그 주의 점이 도드라진다.
+const lines = [...document.querySelectorAll<HTMLElement>("#lineup > li")];
+player({
+  auto: true,
+  each: (w) => {
+    for (const li of lines) {
+      const hit = li.dataset["hit"];
+      li.classList.toggle("off", w !== null && !!hit && hit[w] !== "1");
       li.querySelectorAll(".dots circle").forEach((c, i) => c.classList.toggle("now", i === w));
     }
-    chips.forEach((c, i) => c.classList.toggle("off", !on.includes(lis[i]!)));
-    weekSay.textContent = `${weeks[w]} 주의 답: ${on.length ? on.map(nameOf).join(", ") : "내 이름은 하나도 없었어요"}`;
-  };
-  const stop = (): void => {
-    clearInterval(timer);
-    timer = 0;
-    at = -1;
-    line.classList.remove("flipping");
-    row.hidden = true;
-    for (const m of marks) m.classList.remove("off");
-    for (const li of lis) {
-      li.classList.remove("off");
-      li.querySelectorAll(".now").forEach((c) => c.classList.remove("now"));
-    }
-    flip.textContent = label;
-  };
-  flip.hidden = !lis.length;
-  flip.addEventListener("click", () => {
-    // 움직임을 줄여 달라고 한 기기에서는 누를 때마다 한 주씩만 넘긴다.
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (at + 1 >= weeks.length) return stop();
-      line.classList.add("flipping");
-      row.hidden = false;
-      show(at + 1);
-      flip.textContent = at + 1 < weeks.length ? `다음 주 보기 (${at + 1}/${weeks.length})` : "모두 보기";
-      return;
-    }
-    if (timer) return stop();
-    line.classList.add("flipping");
-    row.hidden = false;
-    flip.textContent = "멈추기";
-    show(0);
-    timer = window.setInterval(() => {
-      if (at + 1 < weeks.length) return show(at + 1);
-      stop();
-      const always = lis.filter((li) => !li.dataset["hit"]!.includes("0")).length;
-      weekSay.textContent = always ? `${weeks.length}주 내내 나온 이름은 ${always}개예요.` : `${weeks.length}주 내내 나온 이름은 없어요.`;
-    }, 900);
-  });
-}
+  },
+});
 const again = $<HTMLFormElement>("again");
 again?.addEventListener("submit", async (ev) => {
   ev.preventDefault();

@@ -14,10 +14,10 @@ export const SELDOM = 1 / 4;
 
 export const MARK: Record<Mark, { word: string; means: string }> = {
   steady: { word: "늘 나와요", means: "네 번 물으면 세 번 이상 나온 이름" },
-  comes: { word: "드나들어요", means: "나온 주도 있고 빠진 주도 있는 이름" },
+  comes: { word: "오락가락해요", means: "나온 주도 있고 빠진 주도 있는 이름" },
   once: { word: "어쩌다 나와요", means: "네 번에 한 번 이하로 나온 이름" },
-  first: { word: "처음 봐요", means: "지난 기록에서 한 번도 못 본 이름" },
-  none: { word: "기록 없음", means: "견줄 기록이 없는 이름" },
+  first: { word: "기록에 없어요", means: "이 질문을 매주 물은 기록에 한 번도 없던 이름" },
+  none: { word: "아직 몰라요", means: "견줄 기록이 모자란 이름" },
 };
 
 /**
