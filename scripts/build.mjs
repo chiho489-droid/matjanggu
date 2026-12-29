@@ -105,7 +105,7 @@ await writeFile(
 );
 await writeFile(
   at("public/robots.txt"),
-  "User-agent: *\nDisallow: /api/\nDisallow: /r\nAllow: /\n\nSitemap: https://matjanggu.matjanggu.workers.dev/sitemap.xml\n",
+  "User-agent: *\nDisallow: /api/\nAllow: /\n\nSitemap: https://matjanggu.matjanggu.workers.dev/sitemap.xml\n",
 );
 await writeFile(
   at("public/_headers"),

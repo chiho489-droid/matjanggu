@@ -14,21 +14,20 @@ const foot = (when: string): string => `출처: GenRank.com${when ? `, ${when}` 
 const big = (r: number | null): number => Math.min(1, (r ?? 0) * 2);
 const share = (t: Tally | null): number | null => (t ? t.said / t.of : null);
 
-export function resultCard(v: CategoryView, m: Matrix, c: Checked, mine: number | null): Card {
-  const ai = mine === null ? null : aiTag(m.surfaces[mine]!.name).short;
+export function resultCard(v: CategoryView, m: Matrix, c: Checked): Card {
   return {
     over: `${v.item.name} 추천 답`,
     title: c.title,
     rows: c.rows
       .slice(0, 5)
-      .map((x) => ({ name: x.name, note: `${MARK[x.mark].word} ${tallyText(x.t, ai)}`, left: share(x.t), right: big(rate(x.j.others)) })),
+      .map((x) => ({ name: x.name, note: `${MARK[x.mark].word} ${tallyText(x.t, null)}`, left: share(x.t), right: big(rate(x.j.others)) })),
     foot: foot(span(m.from, m.to)),
   };
 }
 export function homeCard(f: Front): Card {
   const p = f.proof;
   return {
-    over: p ? `늘 나오던 이름은 다음 주에도 10번 중 ${ofTen(p.groups.steady)}번` : "사기 전에 붙여 넣는 AI 추천 답",
+    over: p ? `늘 나오던 이름은 다음 주에도 10개 중 ${ofTen(p.groups.steady)}개` : "사기 전에 붙여 넣는 AI 추천 답",
     title: "AI가 골라 준 그 물건, 다음 주에도 추천할까?",
     rows: (f.demo?.rows ?? []).slice(0, 5).map((x) => ({
       name: x.name,
@@ -36,7 +35,7 @@ export function homeCard(f: Front): Card {
       left: share(x.t),
       right: big(rate(x.j.others)),
     })),
-    foot: f.demo ? foot(`“${f.demo.question}”`) : foot(""),
+    foot: foot(f.demo ? span(f.demo.to, f.demo.to) : ""),
   };
 }
 /** '어떻게 세나'의 그림: 검산한 숫자 */
@@ -55,10 +54,10 @@ export function proofCard(p: Proof | null): Card {
           row("늘 나오던 이름", p.groups.steady),
           row("드나들던 이름", p.groups.comes),
           row("어쩌다 나온 이름", p.groups.once),
-          row("처음 나온 이름", p.groups.first),
+          row("처음 본 이름", p.groups.first),
         ]
       : [],
-    foot: foot(p ? span(p.week, p.week) : ""),
+    foot: foot(p ? span(p.from, p.to) : ""),
   };
 }
 export const findCard = (shelf: { name: string }[]): Card => ({

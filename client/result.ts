@@ -1,4 +1,5 @@
 import { againLine, headline } from "../src/domain/headline.ts";
+import { plainText, spots } from "../src/domain/paper.ts";
 import { reask } from "../src/domain/reask.ts";
 import {
   $,
@@ -254,11 +255,11 @@ function seenNow(): { week?: string; v?: Record<string, string> } {
 /** 새 대화에는 앞의 답이 없으므로, 무엇을 추천받았는지부터 적어 준다. */
 function fresh(prompt: string): string {
   const names = [...document.querySelectorAll("#lineup > li > b")].map((b) => b.firstChild?.textContent?.trim() ?? "").filter(Boolean);
+  const from = `다른 대화에서 '${ask?.dataset["topic"] ?? ""}' 추천으로 ${eul(names.join(", "))} 받았어.`;
+  // 고쳐 쓴 글은 한 줄도 버리지 않는다.
+  if (edited) return `${from}\n${prompt}`;
   const [, ...rest] = prompt.split("\n");
-  return [
-    `다른 대화에서 '${ask?.dataset["topic"] ?? ""}' 추천으로 ${eul(names.join(", "))} 받았어. 사기 전에 다시 확인하고 싶으니 아래 순서로 답해 줘.`,
-    ...rest,
-  ].join("\n");
+  return [`${from} 사기 전에 다시 확인하고 싶으니 아래 순서로 답해 줘.`, ...rest].join("\n");
 }
 for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-chat]"))
   a.addEventListener("click", (ev) => {
@@ -276,11 +277,57 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-chat]"))
       );
     });
   });
-/** 살 날까지 매주 알리도록 일정의 횟수를 바꾼다. */
-$<HTMLSelectElement>("until")?.addEventListener("change", (ev) => {
-  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-ics]"))
-    a.href = a.href.replace(/&n=\d+$/, `&n=${(ev.target as HTMLSelectElement).value}`);
-});
+/** 살 날까지 매주 알리도록 일정의 횟수를 바꾼다. 며칠 안에 산다면 다음 기록을 기다릴 새가 없으니 바로 묻게 한다. */
+const until = $<HTMLSelectElement>("until"),
+  untilSay = $("until-say");
+if (until && untilSay) {
+  const say0 = untilSay.textContent,
+    link = document.querySelector<HTMLAnchorElement>(".when [data-ics]")!,
+    href = link.getAttribute("href")!,
+    label = link.textContent;
+  until.addEventListener("change", () => {
+    const n = until.value;
+    for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-ics]"))
+      a.href = href.replace(/&n=\d+$/, `&n=${n === "0" ? 1 : n}`);
+    if (n === "0") link.setAttribute("href", "#ask");
+    link.textContent = n === "0" ? "지금 한 번 더 물어보기" : label;
+    untilSay.textContent = n === "0" ? "다음 기록은 월요일에 나와요. 그 전에 사신다면, 지금 한 번 더 묻고 새 답과 견줘 보세요." : say0;
+  });
+}
+
+/** 붙여 넣은 글에 판정을 표시한다. 글은 이 기기에만 있어서 서버가 아니라 여기서 한다. */
+const paper = $("paper"),
+  sheet = $("paper-text"),
+  myJob = lastJob();
+if (paper && sheet && paper.hidden && myJob?.text && myJob.refs === refsNow().join(",")) {
+  const lis = [...document.querySelectorAll<HTMLElement>("#lineup > li")],
+    label = new Map(myJob.labels ?? []);
+  const rows = lis.map((li) => ({
+    mark: li.dataset["mark"] ?? "none",
+    names:
+      "odd" in li.dataset
+        ? [li.querySelector("b")!.textContent!]
+        : [...(JSON.parse(li.dataset["names"] ?? "[]") as string[]), label.get(li.dataset["ref"] ?? "") ?? ""],
+  }));
+  sheet.replaceChildren(
+    ...spots(
+      plainText(myJob.text),
+      rows.map((r) => r.names),
+    ).map((x) => {
+      if (x.i === null) return document.createTextNode(x.text);
+      const m = document.createElement("mark");
+      m.className = `k k-${rows[x.i]!.mark}`;
+      m.dataset["i"] = String(x.i);
+      m.textContent = x.text;
+      return m;
+    }),
+  );
+  paper.hidden = false;
+}
+
+// 첫머리에는 이름이 없는 답이 많다. 처음 나온 이름이 보이는 자리까지 내려 둔다.
+const firstMark = sheet?.querySelector<HTMLElement>(".k");
+if (sheet && firstMark) sheet.scrollTop = Math.max(0, firstMark.offsetTop - 36);
 
 /** 내 이름들이 주마다 나왔다 빠졌다 하는 모습을 한 주씩 넘긴다. */
 const flip = $<HTMLButtonElement>("flip"),
@@ -288,24 +335,43 @@ const flip = $<HTMLButtonElement>("flip"),
 if (flip && weekSay) {
   const weeks = JSON.parse(flip.parentElement!.dataset["weeks"] ?? "[]") as string[],
     label = flip.textContent,
-    lis = [...document.querySelectorAll<HTMLElement>("#lineup > li[data-hit]")],
+    all = [...document.querySelectorAll<HTMLElement>("#lineup > li")],
+    lis = all.filter((li) => li.dataset["hit"]),
+    marks = [...document.querySelectorAll<HTMLElement>("#paper-text .k")].filter((m) => all[Number(m.dataset["i"])]?.dataset["hit"]),
     line = $("lineup")!;
+  const nameOf = (li: HTMLElement): string => li.querySelector("b")!.textContent!.trim();
+  // 글이 길어도 한눈에 보이게, 내 이름들을 한 줄로도 켜고 끈다.
+  const row = document.createElement("ul"),
+    chips = lis.map((li) => {
+      const c = document.createElement("li");
+      c.textContent = nameOf(li);
+      return c;
+    });
+  row.className = "chips-now";
+  row.hidden = true;
+  row.setAttribute("aria-hidden", "true");
+  row.append(...chips);
+  weekSay.after(row);
   let timer = 0,
     at = -1;
   const show = (w: number): void => {
     at = w;
     const on = lis.filter((li) => li.dataset["hit"]![w] === "1");
+    for (const m of marks) m.classList.toggle("off", !on.includes(all[Number(m.dataset["i"])]!));
     for (const li of lis) {
       li.classList.toggle("off", !on.includes(li));
       li.querySelectorAll(".dots circle").forEach((c, i) => c.classList.toggle("now", i === w));
     }
-    weekSay.textContent = `${weeks[w]} 주의 답: ${on.length ? on.map((li) => li.querySelector("b")!.firstChild!.textContent!.trim()).join(", ") : "내 이름은 하나도 없었어요"}`;
+    chips.forEach((c, i) => c.classList.toggle("off", !on.includes(lis[i]!)));
+    weekSay.textContent = `${weeks[w]} 주의 답: ${on.length ? on.map(nameOf).join(", ") : "내 이름은 하나도 없었어요"}`;
   };
   const stop = (): void => {
     clearInterval(timer);
     timer = 0;
     at = -1;
     line.classList.remove("flipping");
+    row.hidden = true;
+    for (const m of marks) m.classList.remove("off");
     for (const li of lis) {
       li.classList.remove("off");
       li.querySelectorAll(".now").forEach((c) => c.classList.remove("now"));
@@ -318,12 +384,14 @@ if (flip && weekSay) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       if (at + 1 >= weeks.length) return stop();
       line.classList.add("flipping");
+      row.hidden = false;
       show(at + 1);
       flip.textContent = at + 1 < weeks.length ? `다음 주 보기 (${at + 1}/${weeks.length})` : "모두 보기";
       return;
     }
     if (timer) return stop();
     line.classList.add("flipping");
+    row.hidden = false;
     flip.textContent = "멈추기";
     show(0);
     timer = window.setInterval(() => {
@@ -346,8 +414,8 @@ again?.addEventListener("submit", async (ev) => {
     out.textContent = "";
     confirmNames($("again-read")!, a, {
       label: "이 이름들로 견주기",
-      go: (refs, more) => {
-        keepJob({ text, ai: d["ai"] ?? "", topic: "", refs: refs.slice(0, 20).join(",") });
+      go: (refs, more, _q, labels) => {
+        keepJob({ text, ai: d["ai"] ?? "", topic: "", refs: refs.slice(0, 20).join(","), labels });
         location.href = resultUrl({
           key: a.key,
           ai: d["ai"] ?? "",

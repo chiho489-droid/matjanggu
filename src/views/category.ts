@@ -5,23 +5,7 @@ import { judge, lostBy, needed, voice } from "../domain/verdict.ts";
 import type { Matrix, Sources } from "../genrank.ts";
 import type { CategoryView } from "../shelf.ts";
 import { html, type Raw } from "./html.ts";
-import {
-  aiHelp,
-  basis,
-  drum,
-  from,
-  mark,
-  markKey,
-  markTag,
-  md,
-  proofLine,
-  rate,
-  replayBlock,
-  span,
-  steady,
-  times,
-  typeName,
-} from "./parts.ts";
+import { aiHelp, basis, drum, from, mark, markKey, markTag, md, rate, replayBlock, span, steady, times, typeName } from "./parts.ts";
 import { genrank } from "../links.ts";
 
 /** 제목이 없어 주소만 온 것은 어디인지 알 수 있게 적는다. */
@@ -75,7 +59,7 @@ function mineBlock(m: Matrix, key: string, mine: number): Raw {
 /** 검색 결과에 나올 한 줄 */
 export function categoryLine(v: CategoryView, m: Matrix): string {
   const top = poolRows(v.bundle.replay, m).filter((x) => x.mark === "steady");
-  return `${quoteEul(v.item.name)} 사려고 AI에게 물었나요? ${
+  return `${quoteEul(v.item.name)} 고르려고 AI에게 물었나요? ${
     top.length
       ? `같은 질문을 매주 다시 물어도 늘 나온 이름: ${top
           .slice(0, 4)
@@ -92,7 +76,7 @@ function steadyFirst(v: CategoryView, m: Matrix): Raw {
     steadyCount = rows.filter((x) => x.mark === "steady").length,
     text = v.bundle.questions?.list.find((q) => q.slug === r?.slug)?.text;
   if (!r || !rows.length) return html``;
-  return html`<section class="wrap" id="steady"><h2>${steadyCount ? `다음 주에도 나올 만한 이름은 ${steadyCount}개예요` : "늘 나오는 이름은 없고, 모두 드나들어요"}</h2><p class="lead">${text ? html`“${text}”를 ` : ""}AI ${m.surfaces.filter((s) => r.by[s.id]).length}곳에 매주 물어 받은 답을 모두 모아, 거듭 나온 차례로 적었어요.${v.proof ? ` 지난 기록으로 맞춰 보니 ${proofLine(v.proof)}` : ""}</p><ul class="again again-names">${rows.map((x) => html`<li><b><a href="/c/${v.item.key}/b/${encodeURIComponent(x.ref)}">${x.name}</a></b>${markTag(x.mark)}<span>${tallyText(x.t, null)}</span></li>`)}</ul>${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[0] ?? null, r.weeks.at(-1) ?? null))}</section>`;
+  return html`<section class="wrap" id="steady"><h2>${steadyCount ? `다음 주에도 나올 만한 이름은 ${steadyCount}개예요` : "늘 나오는 이름은 아직 없어요"}</h2><p class="lead">${text ? html`“${text}”를 ` : ""}AI ${m.surfaces.filter((s) => r.by[s.id]).length}곳에 매주 물어 받은 답을 모두 모아, 거듭 나온 차례로 적었어요.</p><ul class="again again-names">${rows.map((x) => html`<li><b><a href="/c/${v.item.key}/b/${encodeURIComponent(x.ref)}">${x.name}</a></b>${markTag(x.mark)}<span>${tallyText(x.t, null)}</span></li>`)}</ul>${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[0] ?? null, r.weeks.at(-1) ?? null))}</section>`;
 }
 
 export function categoryBody(v: CategoryView, m: Matrix, old: boolean, mine: number | null): Raw {
@@ -104,7 +88,7 @@ export function categoryBody(v: CategoryView, m: Matrix, old: boolean, mine: num
   const rows = all.slice(0, 15);
   const key = v.item.key,
     h = v.bundle.history;
-  return html`<section class="wrap head">${v.parent ? html`<p class="crumb"><a href="/c?q=${encodeURIComponent(v.parent.name)}">${v.parent.name}</a></p>` : ""}<h1>${v.item.name}, 매주 물어도 AI가 추천하는 이름</h1>
+  return html`<section class="wrap head">${v.parent ? html`<p class="crumb"><a href="/c?q=${encodeURIComponent(v.parent.name)}">${v.parent.name}</a></p>` : ""}<h1>${v.item.name}, 다음 주에도 AI가 추천할 이름은?</h1>
 <p class="lead">AI들이 지난 4주에 말한 상위 이름 ${names}개${all.length < names ? `를 ${all.length}개로 묶어 보면, 그` : ""} 가운데 <b>${wide}개</b>는 AI ${m.asked.filter((n) => n > 0).length}곳 중 ${need}곳 이상이 말했습니다.</p>${basis({ from: m.from, to: m.to, old, key: v.item.key })}
 <p><a class="go go-a" href="/?topic=${encodeURIComponent(v.item.name)}#tool">내가 받은 답에서 가려내기</a></p></section>
 ${steadyFirst(v, m)}

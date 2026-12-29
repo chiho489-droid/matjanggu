@@ -38,8 +38,8 @@ async function run(key?: string): Promise<void> {
       label: "이 이름들로 가려내기",
       topic: (k) => void run(k),
       ask: true,
-      go: (refs, odd, q) => {
-        keepJob({ text: job.text, ai: job.ai, topic: job.topic, refs: refs.slice(0, 20).join(",") });
+      go: (refs, odd, q, labels) => {
+        keepJob({ text: job.text, ai: job.ai, topic: job.topic, refs: refs.slice(0, 20).join(","), labels });
         location.href = resultUrl({ key: a.key, ai: job.ai, refs, odd, q });
       },
     });
@@ -124,7 +124,10 @@ if (list.length) {
       const li = document.createElement("li"),
         a = document.createElement("a"),
         t = document.createElement("time");
-      a.href = p.url;
+      // 그때 본 주를 함께 넘기면, 결과 맨 위에 그 뒤로 달라진 점이 나온다.
+      const back = new URL(p.url, location.origin);
+      if (p.week) back.searchParams.set("w", p.week);
+      a.href = back.pathname + back.search + back.hash;
       a.textContent = p.title;
       t.textContent = new Date(p.at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
       li.append(a, t);

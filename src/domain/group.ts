@@ -64,6 +64,31 @@ export function groupReplay(r: Replay, find: Find): Replay {
   return { ...r, names: [...new Map([...to.values()].map((n) => [n.ref, n])).values()], by };
 }
 
+/**
+ * 주별 기록은 이름 열 개만 따라가서, 같은 브랜드의 다른 제품으로 나온 주를 빠뜨리기도 한다.
+ * 같은 질문의 4주치 답이 있으면 그것으로 채운다. 어느 주인지 분명할 때만 채우고, 분명하지 않으면 그대로 둔다.
+ */
+export function mend(r: Replay, a: Answers | null): Replay {
+  if (!a || a.slug !== r.slug) return r;
+  const last = r.weeks.length - 1,
+    by: Replay["by"] = {};
+  for (const [ai, one] of Object.entries(r.by)) {
+    const got = a.week === r.weeks[last] ? a.answers.find((x) => x.id === ai) : undefined,
+      asked = one.asked.map((x, w) => x || (w === last && !!got?.names.some((n) => r.names.some((y) => y.ref === n.ref)))),
+      month = asked.flatMap((x, w) => (x && w > last - 4 ? [w] : [])),
+      order: Record<string, (number | null)[]> = {};
+    for (const n of r.names) {
+      const o = [...(one.order[n.ref] ?? r.weeks.map(() => null))],
+        k = got?.names.findIndex((x) => x.ref === n.ref) ?? -1;
+      if (k >= 0) o[last] ??= k + 1;
+      if (month.length && (a.said[n.ref]?.[ai] ?? 0) >= month.length) for (const w of month) o[w] ??= 0;
+      if (o.some((v) => v !== null)) order[n.ref] = o;
+    }
+    by[ai] = { asked, order };
+  }
+  return { ...r, by };
+}
+
 export function groupAnswers(a: Answers, find: Find): Answers {
   const said: Answers["said"] = {},
     called: Answers["called"] = {};

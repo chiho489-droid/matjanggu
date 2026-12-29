@@ -72,6 +72,8 @@ export interface Job {
   topic: string;
   key?: string;
   refs?: string;
+  /** 글에 적힌 그대로의 이름. 결과에서 글에 표시할 때 쓴다. */
+  labels?: [string, string][];
 }
 const KEEP = "matjanggu:last";
 export const keepJob = (j: Job): void => {

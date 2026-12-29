@@ -124,17 +124,12 @@ export default {
         const mine = surfaceOf(m.data, ask.get("ai")),
           refs = settle(m.data, pick("b")),
           before = settle(m.data, pick("p"));
-        // 고른 질문이 있을 때만 그 질문의 주별 기록을 쓴다. 다른 질문의 기록을 내 답의 것처럼 말하지 않으려는 것이다.
+        // 물은 말을 고르지 않았으면 대표 질문의 기록으로 보고, 그랬다고 화면에 적는다.
         const b = got.data.bundle,
-          picked = ask.get("q") && b.answers?.slug === ask.get("q") ? b.answers : null,
+          assumed = !ask.get("q") || b.answers?.slug !== ask.get("q"),
+          picked = b.answers,
           replay = picked && b.replay?.slug === picked.slug ? b.replay : null;
-        const c = compare(m.data, refs, mine, {
-          unknown,
-          before,
-          tellAll,
-          picked: picked && { answers: picked, replay },
-          history: b.history,
-        });
+        const c = compare(m.data, refs, mine, { unknown, before, tellAll, picked: picked && { answers: picked, replay } });
         const name = got.data.item.name,
           kept = c.rows.filter((x) => x.mark === "steady").map((x) => x.name),
           back = `${url.origin}/r${url.search}`;
@@ -161,15 +156,18 @@ export default {
         }
         if (path === "/api/r.json")
           return json({ week: got.data.edition, v: Object.fromEntries(c.rows.map((x) => [x.name, x.mark])) }, 200, FRESH);
-        if (path === "/og/r.png")
-          return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c, mine), await visitor(req)));
+        if (path === "/og/r.png") return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c), await visitor(req)));
         return show({
           image: `/og/r.png${url.search}`,
           title: `${name}: ${c.title}`,
           description: kept.length
-            ? `매주 다시 물어도 늘 나온 이름: ${kept.join(", ")}. 출처: GenRank.com`
+            ? `같은 질문을 매주 물어도 늘 나온 이름: ${kept.join(", ")}. 출처: GenRank.com`
             : "AI가 추천한 이름을, 같은 질문을 매주 다시 물은 기록으로 가렸습니다. 출처: GenRank.com",
-          body: resultBody(got.data, m.data, m.old, c, mine, refs, before, unknown, tellAll, picked),
+          body: resultBody(got.data, m.data, m.old, c, mine, refs, before, unknown, tellAll, picked, {
+            assumed,
+            week: /^\d{4}-\d{2}-\d{2}$/.test(ask.get("w") ?? "") ? ask.get("w") : null,
+            sample: ask.get("e") === "1",
+          }),
           script: "result",
           quiet: true,
         });
@@ -223,7 +221,7 @@ export default {
         const name = got.data.item.name;
         return show({
           image: `/og/c/${cat[1]}.png`,
-          title: `${name}, 매주 물어도 AI가 추천하는 이름 | 맞장구`,
+          title: `${name}, 다음 주에도 AI가 추천할 이름은? | 맞장구`,
           description: categoryLine(got.data, m.data),
           body: categoryBody(got.data, m.data, m.old, surfaceOf(m.data, ask.get("ai"))),
         });
@@ -251,7 +249,7 @@ export default {
           image: "/og/about.png",
           title: "어떻게 세나, 정말 맞나 | 맞장구",
           description: "늘 나오는 이름과 드나드는 이름을 가르는 기준, 지난 기록으로 맞춰 본 결과, 자료 출처와 개인정보를 적었습니다.",
-          body: aboutBody(...(await shelf.status().then((x) => [x, x.proof] as const))),
+          body: aboutBody(...(await Promise.all([shelf.status(), shelf.tried()]).then(([x, t]) => [x, x.proof, t] as const))),
         });
 
       if (path === "/api/index.json") {

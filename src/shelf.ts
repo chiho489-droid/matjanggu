@@ -5,10 +5,11 @@ import { LOOK, type Card } from "./views/card-svg.ts";
 import { brandCard, categoryCard, homeCard, findCard, proofCard, questionCard } from "./views/cards.ts";
 import { COLD_PER_HOUR, LOOKUP_PER_HOUR, WARM_WORDS } from "./config.ts";
 import { buildIndex, type TopicIndex } from "./domain/detect.ts";
-import { groupAnswers, groupFlow, groupHistory, groupMatrix, groupReplay, type Find, type Grouped } from "./domain/group.ts";
+import { groupAnswers, groupFlow, groupHistory, groupMatrix, groupReplay, mend, type Find, type Grouped } from "./domain/group.ts";
 import { norm } from "./domain/names.ts";
 import { markOf, tallyOf, type Mark, type Tally } from "./domain/again.ts";
-import { prove, type Proof } from "./domain/proof.ts";
+import { count, prove, type Proof } from "./domain/proof.ts";
+import type { Tried } from "./views/pages.ts";
 import { judgeOn, type JudgedBrand, type Surface } from "./domain/verdict.ts";
 import {
   makeFetcher,
@@ -75,7 +76,7 @@ export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "sha
 export type Reply<T> = { ok: true; data: T } | Miss;
 
 /** 검산하는 규칙을 고치면 올린다. */
-const LOOK_AT_PROOF = 2;
+const LOOK_AT_PROOF = 3;
 const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
 
 export class Shelf extends DurableObject<Env> {
@@ -192,14 +193,35 @@ export class Shelf extends DurableObject<Env> {
     if (this.kv.get<{ mark: string }>("proof")?.mark === mark) return;
     const proof = prove(
       have.flatMap(({ item, slug }) => {
-        const r = this.lib.peek<Replay>(SPEC.replay(slug)),
-          g = this.peekGroup(item);
-        return r?.ok && g ? [groupReplay(r.data, g.find)] : [];
+        const again = this.again(slug, this.peekGroup(item));
+        return again ? [again] : [];
       }),
       week,
     );
     // 새 주의 기록이 모자라면 지난주에 한 검산을 그대로 둔다. 어느 주를 맞춰 봤는지는 화면에 함께 적는다.
     if (proof) this.kv.set("proof", { mark, proof });
+  }
+  /** 검산에 쓴 질문들. 어느 자료로 셌는지 하나씩 되짚어 볼 수 있게 한다. */
+  async tried(): Promise<Tried[]> {
+    const cat = await this.items(),
+      week = this.lib.status().edition ?? "";
+    if (!cat.ok) return [];
+    return this.lib.shelf().flatMap((key) => {
+      const item = cat.data.items.find((c) => c.key === key),
+        qs = this.lib.peek<Questions>(SPEC.questions(key)),
+        g = item ? this.peekGroup(item) : null;
+      return (qs?.ok ? qs.data.list : []).flatMap((q) => {
+        const r = this.again(q.slug, g),
+          got = r && count([r]);
+        return got?.to === week && got.groups.steady.all ? [{ slug: q.slug, text: q.text, ...got.groups.steady }] : [];
+      });
+    });
+  }
+  /** 받아 둔 주별 기록을 브랜드로 묶고, 같은 질문의 4주치 답으로 빠진 주를 채운 것 */
+  private again(slug: string, g: { find: Find } | null): Replay | null {
+    const r = this.lib.peek<Replay>(SPEC.replay(slug)),
+      a = this.lib.peek<Answers>(SPEC.answers(slug));
+    return r?.ok && g ? mend(groupReplay(r.data, g.find), a?.ok ? groupAnswers(a.data, g.find) : null) : null;
   }
   private proof(): Proof | null {
     const have = this.kv.get<{ mark: string; proof: Proof }>("proof");
@@ -220,11 +242,10 @@ export class Shelf extends DurableObject<Env> {
       const qs = this.lib.peek<Questions>(SPEC.questions(item.key)),
         g = this.peekGroup(item),
         first = qs?.ok ? qs.data.list[0] : undefined;
-      const got = first && this.lib.peek<Answers>(SPEC.answers(first.slug)),
-        again = first && this.lib.peek<Replay>(SPEC.replay(first.slug));
+      const got = first && this.lib.peek<Answers>(SPEC.answers(first.slug));
       if (!g || !got?.ok) continue;
       const m = g.matrix,
-        replay = again?.ok ? groupReplay(again.data, g.find) : null;
+        replay = this.again(got.data.slug, g);
       const asked = groupAnswers(got.data, g.find);
       for (const x of asked.answers) {
         // 되물을 수 있는 대화형 AI의 답만 쓴다.
@@ -232,7 +253,7 @@ export class Shelf extends DurableObject<Env> {
         if (mine < 0 || !/gpt|gemini|claude/i.test(x.ai)) continue;
         const vs = x.names.flatMap((n) => {
           const b = m.brands.find((y) => y.ref === n.ref);
-          return b ? [markOf(tallyOf(b.ref, { surfaces: m.surfaces, mine, replay, answers: asked, history: null }))] : [];
+          return b ? [markOf(tallyOf(b.ref, { surfaces: m.surfaces, mine, replay, answers: asked }))] : [];
         });
         if (vs.length < 4) continue;
         const agree = vs.filter((v) => v === "steady").length,
@@ -245,7 +266,7 @@ export class Shelf extends DurableObject<Env> {
         const score =
           Math.min(agree, 5) * 2 -
           few * 5 +
-          (agree < vs.length ? 1 : 0) +
+          (agree && agree < vs.length ? 5 : 0) +
           (weeks.length >= 3 ? Math.min(seen.length, 8) + Math.min(start - kept, 3) * 2 + (kept ? 1 : 0) : 0);
         if (!best || score > best.score) best = { score, key: item.key, slug: got.data.slug, id: x.id };
       }
@@ -263,8 +284,7 @@ export class Shelf extends DurableObject<Env> {
     if (!d || !item || !got?.ok || !g) return null;
     const answers = groupAnswers(got.data, g.find),
       answer = answers.answers.find((a) => a.id === d.id);
-    const replay = this.lib.peek<Replay>(SPEC.replay(d.slug));
-    return answer ? { answers, answer, matrix: g.matrix, item, replay: replay?.ok ? groupReplay(replay.data, g.find) : null } : null;
+    return answer ? { answers, answer, matrix: g.matrix, item, replay: this.again(d.slug, g) } : null;
   }
 
   async status(): Promise<Status & { proof: Proof | null }> {
@@ -297,7 +317,7 @@ export class Shelf extends DurableObject<Env> {
           const b = d.matrix.brands.find((x) => x.ref === n.ref);
           if (!b) return [];
           const mine = at < 0 ? null : at,
-            t = tallyOf(b.ref, { surfaces: d.matrix.surfaces, mine, replay: d.replay, answers: d.answers, history: null });
+            t = tallyOf(b.ref, { surfaces: d.matrix.surfaces, mine, replay: d.replay, answers: d.answers });
           return [{ ...b, ...judgeOn(b, d.matrix.surfaces, d.matrix.asked, mine, d.answers), t, mark: markOf(t) }];
         })
         .slice(0, 6);
@@ -357,14 +377,15 @@ export class Shelf extends DurableObject<Env> {
       bundle = { ...bundle, replay, answers: answers ?? bundle.answers };
     }
     const g = this.group(item, bundle.matrix);
+    const said = g && bundle.answers ? groupAnswers(bundle.answers, g.find) : bundle.answers;
     if (g && bundle.matrix.ok)
       bundle = {
         ...bundle,
         matrix: { ...bundle.matrix, data: g.matrix },
         history: bundle.history && groupHistory(bundle.history, g.matrix),
         flow: bundle.flow && groupFlow(bundle.flow, g.matrix),
-        replay: bundle.replay && groupReplay(bundle.replay, g.find),
-        answers: bundle.answers && groupAnswers(bundle.answers, g.find),
+        replay: bundle.replay && mend(groupReplay(bundle.replay, g.find), said),
+        answers: said,
       };
     const find = (k: string | null) => cat.data.items.find((c) => c.key === k) ?? null;
     const siblings = cat.data.items
@@ -433,8 +454,12 @@ export class Shelf extends DurableObject<Env> {
     if (!this.lib.peek(SPEC.answers(slug)) && !this.allowed(who, "cold", COLD_PER_HOUR)) return no("limit", 600);
     const got = await this.lib.answers(slug);
     if (!got.ok) return got;
-    const m = view.data.bundle.matrix;
-    return { ok: true, data: { item: view.data.item, answers: got.data, old: got.old, matrix: m.ok ? m.data : null } };
+    const m = view.data.bundle.matrix,
+      g = this.peekGroup(view.data.item);
+    return {
+      ok: true,
+      data: { item: view.data.item, answers: g ? groupAnswers(got.data, g.find) : got.data, old: got.old, matrix: m.ok ? m.data : null },
+    };
   }
 
   /** 붙여 넣을 답이 없는 사람을 위한 보기. GenRank가 실제로 받아 둔 AI 답 하나를 쓴다. */
@@ -478,11 +503,10 @@ export class Shelf extends DurableObject<Env> {
     if (!item) return null;
     const g = this.peekGroup(item);
     const first = this.lib.peek<Questions>(SPEC.questions(key)),
-      lead = first?.ok ? first.data.list[0] : undefined,
-      again = lead && this.lib.peek<Replay>(SPEC.replay(lead.slug));
+      lead = first?.ok ? first.data.list[0] : undefined;
     if (kind === "c")
       return g
-        ? categoryCard(item.name, g.matrix, again?.ok ? groupReplay(again.data, g.find) : null)
+        ? categoryCard(item.name, g.matrix, lead ? this.again(lead.slug, g) : null)
         : questionCard("AI들은 어떤 이름을 말하나", item.name, null);
     if (kind === "b") return g ? brandCard(item.name, g.matrix, ref) : null;
     const qs = this.lib.peek<Questions>(SPEC.questions(key)),

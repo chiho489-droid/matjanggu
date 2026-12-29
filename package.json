@@ -19,7 +19,7 @@
     "typescript": "^7.1.2",
     "wrangler": "^4.177.0"
   },
-  "description": "내 AI의 추천을 다른 AI들의 기록과 대조하는 두 번째 의견",
+  "description": "AI가 골라 준 그 물건, 다음 주에도 추천할까? 받은 답에서 늘 나오는 이름과 어쩌다 나온 이름을 가려 주는 웹 서비스",
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p . && tsc -p client",

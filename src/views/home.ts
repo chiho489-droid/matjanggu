@@ -15,11 +15,11 @@ const bigDrum = raw(`<svg class="hero-drum" viewBox="0 0 560 380" aria-hidden="t
 <rect x="272" y="166" width="28" height="48" rx="6" fill="#16130d"/></svg>`);
 
 const demoHref = (d: NonNullable<Front["demo"]>): string =>
-  `/r?c=${encodeURIComponent(d.key)}${d.surface < 0 ? "" : `&ai=${encodeURIComponent(aiTag(d.ai).tag)}`}&b=${d.rows.map((r) => encodeURIComponent(r.ref)).join(",")}&q=${encodeURIComponent(d.slug)}`;
+  `/r?c=${encodeURIComponent(d.key)}${d.surface < 0 ? "" : `&ai=${encodeURIComponent(aiTag(d.ai).tag)}`}&b=${d.rows.map((r) => encodeURIComponent(r.ref)).join(",")}&q=${encodeURIComponent(d.slug)}&e=1`;
 
 export function homeBand(f: Front): Raw {
-  return html`<section class="hero"><div class="wrap hero-grid"><div class="hero-say"><h1>AI가 골라 준 그 물건,<br>다음 주에도 추천할까?</h1>
-<p>사기 전에 AI의 추천 답을 붙여 넣으세요. <b>매주 다시 물어도 늘 나오는 이름</b>과 이번에만 나온 이름을 가려 드려요.</p></div>
+  return html`<section class="hero"><div class="wrap hero-grid"><div class="hero-say"><p class="crumb">AI 추천 답 가려내기</p><h1>AI가 골라 준 그 물건,<br>다음 주에도 추천할까?</h1>
+<p>사기 전에 AI의 추천 답을 붙여 넣으세요. <b>매주 다시 물어도 늘 나오는 이름</b>과 어쩌다 나온 이름을 가려 드려요.</p><div class="last" id="history" data-edition="${f.status.edition ?? ""}" hidden><h2>지난번에 가려낸 이름</h2><ul class="past" id="past"></ul></div></div>
 <form id="tool" class="tool" novalidate>
 <label for="answer">AI가 추천해 준 답</label>
 <textarea id="answer" name="answer" rows="7" maxlength="20000" placeholder="ChatGPT, Gemini 같은 AI에게 받은 답을 그대로 붙여 넣으세요."></textarea>
@@ -41,7 +41,7 @@ export function homeBand(f: Front): Raw {
 function factBlock(f: Front): Raw {
   const p = f.proof;
   if (!p) return bigDrum;
-  return html`<div class="proof">${bigDrum}<h2>지난 기록으로 맞춰 봤어요</h2><p>${md(p.until)} 주까지 나온 모습으로 나눠 두고, 다음 주인 ${md(p.week)} 주 답에도 나왔는지 셌습니다.</p>${proofBlock(p)}<p class="from">질문 ${p.questions}개를 AI마다 센 값. 셈: 맞장구, <a href="https://www.genrank.com/ko-kr" rel="noopener" target="_blank">자료: GenRank.com</a>. <a href="/about#proof">어떻게 셌나</a></p></div>`;
+  return html`<div class="proof">${bigDrum}<h2>받은 답의 이름, 다음 주에도 나왔나</h2><p>그때까지의 기록으로 나눠 두고, 다음 주 답과 맞춰 봤습니다.</p>${proofBlock(p)}<p class="from">질문 ${p.questions}개를 AI마다 센 값(${span(p.from, p.to)}). 셈: 맞장구, 자료: GenRank.com. <a href="/about#proof">어떻게 셌나, 어느 질문인가</a></p></div>`;
 }
 
 /** AI 답 하나를 가려 보인다. 붙여 넣기 전에 무엇을 얻는지 알 수 있게. */
@@ -86,12 +86,11 @@ function drawBlock(d: NonNullable<Front["demo"]>): Raw {
 
 export function homeBody(f: Front, mock: boolean): Raw {
   const d = f.demo;
-  return html`<section class="wrap" id="history" data-edition="${f.status.edition ?? ""}" hidden><h2>지난번에 가려낸 이름</h2><ul class="past" id="past"></ul></section>
-${
-  d
-    ? html`${drawBlock(d)}${demoBlock(d, mock)}<div class="wrap folds folds-in"><details><summary>주마다 나온 이름을 표로 모두 보기</summary>${replayBlock(d.replay, d, d.surface < 0 ? null : d.surface, d.replay ? [{ slug: d.replay.slug, text: d.question }] : [], new Set(d.rows.map((r) => r.ref)), () => "", "위의 답", true)}</details></div>`
-    : html`<section class="wrap"><div class="notice">${f.status.paused ? html`<h2>${WHY[f.status.paused]!.title}</h2><p>${WHY[f.status.paused]!.body}</p>` : html`<h2>첫 자료를 받는 중이에요</h2><p>1분쯤 뒤에 다시 열면 채워져 있습니다.</p>`}</div></section>`
-}
+  return html`${
+    d
+      ? html`${drawBlock(d)}${demoBlock(d, mock)}<div class="wrap folds folds-in"><details><summary>주마다 나온 이름을 표로 모두 보기</summary>${replayBlock(d.replay, d, d.surface < 0 ? null : d.surface, d.replay ? [{ slug: d.replay.slug, text: d.question }] : [], new Set(d.rows.map((r) => r.ref)), () => "", "위의 답", true)}</details></div>`
+      : html`<section class="wrap"><div class="notice">${f.status.paused ? html`<h2>${WHY[f.status.paused]!.title}</h2><p>${WHY[f.status.paused]!.body}</p>` : html`<h2>첫 자료를 받는 중이에요</h2><p>1분쯤 뒤에 다시 열면 채워져 있습니다.</p>`}</div></section>`
+  }
 <section class="wrap find"><h2>붙여 넣을 답이 아직 없다면</h2><p class="lead">분야를 찾아 AI들이 누구를 말하는지 먼저 보세요.${f.total ? ` GenRank가 매주 재는 ${f.total}개 분야가 있어요.` : ""}</p>
 <form class="search" action="/c" method="get" role="search"><label class="sr" for="q">분야 이름</label><input id="q" name="q" type="search" placeholder="예: 정수기" minlength="2" maxlength="40" required><button type="submit">찾기</button></form>
 ${f.shelf.length ? html`<ul class="chips">${f.shelf.slice(0, 12).map((s) => html`<li><a href="/c/${s.key}">${s.name}</a></li>`)}</ul>` : ""}</section>`;

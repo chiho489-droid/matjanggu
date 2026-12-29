@@ -60,7 +60,9 @@ export function searchBody(items: CatalogItem[], q: string, asked: { key: string
   const named = findTopics(items, q),
     hits = named.length ? named : asked;
   const link = (c: { key: string; name: string }) => html`<li><a href="/c/${c.key}">${c.name}</a></li>`;
-  const tops = items.filter((c) => c.parent === null);
+  // 사고 고르는 것부터 보인다. 인물 같은 분야는 맨 뒤로 보낸다.
+  const rank = (k: string): number => (/^products/.test(k) ? 0 : /^services/.test(k) ? 1 : /^people/.test(k) ? 3 : 2),
+    tops = items.filter((c) => c.parent === null).sort((a, b) => rank(a.key) - rank(b.key));
   return html`<section class="wrap head"><h1>분야 찾기</h1><form class="search" action="/c" method="get" role="search"><label class="sr" for="q">분야 이름</label><input id="q" name="q" type="search" value="${q}" placeholder="예: 정수기" minlength="2" maxlength="40" required><button type="submit">찾기</button></form></section>
 ${want ? html`<section class="wrap"><h2>${named.length ? `‘${q}’에 맞는 분야 ${named.length}개` : hits.length ? `‘${q}’ 질문이 들어 있는 분야 ${hits.length}개` : `‘${q}’에 맞는 분야가 없어요`}</h2>${hits.length ? html`<ul class="chips">${hits.slice(0, 60).map(link)}</ul>` : html`<p class="lead">더 넓은 말로 찾아보거나, 아래 묶음에서 골라 보세요.</p>`}</section>` : ""}
 ${
@@ -78,7 +80,14 @@ export function answersLine(a: Answers): string {
   return `“${a.question}”에 AI ${a.answers.length}곳이 한 답의 원문.${lead.length ? ` 맨 먼저 말한 이름은 ${lead.join(", ")}.` : ""} 출처: GenRank.com`;
 }
 
-export function aboutBody(s: Status, proof: Proof | null): Raw {
+/** 맞춰 본 질문 하나: 늘 나오던 이름 가운데 다음 주에도 나온 것 */
+export interface Tried {
+  slug: string;
+  text: string;
+  again: number;
+  all: number;
+}
+export function aboutBody(s: Status, proof: Proof | null, tried: Tried[]): Raw {
   const row = (k: Mark, l: number | null, r: number, rule: string) =>
     html`<li>${drum(l, r)}<div><h3>${markTag(k)}</h3><p>${MARK[k].means}입니다. ${rule}</p></div></li>`;
   return html`<section class="wrap head"><h1>어떻게 세나, 정말 맞나</h1><p class="lead">AI에게 한 번 물어 받은 답은 제비 한 번 뽑기와 비슷합니다. 다시 물으면 다른 이름이 나오기도 합니다. 맞장구는 그 답 하나를, 같은 질문을 매주 다시 물은 기록과 맞대어 봅니다.</p></section>
@@ -86,14 +95,14 @@ export function aboutBody(s: Status, proof: Proof | null): Raw {
 ${row("steady", 0.5, 0.4, "7주를 물었으면 6주 이상에 나온 이름이에요. 남겨 둘 이름으로 봅니다.")}
 ${row("comes", 0.24, 0.3, "7주를 물었으면 2주에서 5주에 나온 이름이에요. 이번 답에 나온 것이 우연일 수 있어서 한 번 더 묻습니다.")}
 ${row("once", 0.07, 0.1, "7주를 물었으면 1주에만 나온 이름이에요.")}
-${row("first", 0, 0.05, "그 AI가 이 질문에 처음 말한 이름이에요. 새로 나온 것일 수도, 잘못 말한 것일 수도 있어요.")}</ul>
+${row("first", 0, 0.05, "새로 나온 이름일 수도, 잘못 말한 이름일 수도 있어요.")}</ul>
 <p class="after">왼쪽 북은 내 AI가 거듭 말한 만큼, 오른쪽 북은 다른 AI들이 말한 만큼 커집니다. 판정은 왼쪽 북으로만 하고, 오른쪽은 참고로 보여 드려요.</p></section>
 <section class="wrap" id="proof"><h2>정말 다음 주에도 나왔나</h2>${
     proof
-      ? html`<p class="lead">${md(proof.week)} 주의 답을 가려 두고 ${md(proof.until)} 주까지의 기록만으로 이름을 나눈 다음, 가려 둔 답에 그 이름이 나왔는지 맞춰 봤습니다. 질문 ${proof.questions}개를 AI마다 따로 셌어요.</p>${proofBlock(proof, true)}<p>GenRank.com의 주별 기록으로 <b>맞장구가 셈한 값</b>이고, GenRank의 측정 결과가 아닙니다. 새 주의 기록이 나올 때마다 다시 셈합니다. 질문마다 자주 나온 이름 열 개까지만 기록이 있어서, 거의 나오지 않는 이름은 이 셈에 덜 들어 있습니다. 앞으로도 꼭 그렇다는 뜻은 아닙니다.</p>${from("https://www.genrank.com/ko-kr", "주별 기록", span(proof.week, proof.week))}`
+      ? html`<p class="lead">쓰는 사람의 처지와 똑같이 셌습니다. 어느 주의 답을 ‘내가 받은 답’으로 보고, 거기 나온 이름을 그 앞 주까지의 기록으로 나눈 다음, 그다음 주의 답에도 나왔는지 봤어요. 질문 ${proof.questions}개를 AI마다 따로, ${md(proof.from)} 주부터 ${md(proof.to)} 주까지 맞춰 보고 합쳤습니다.</p>${proofBlock(proof, true)}<p>GenRank.com의 주별 기록으로 <b>맞장구가 셈한 값</b>이고, GenRank의 측정 결과가 아닙니다. 새 주의 기록이 나올 때마다 다시 셉니다. 지나간 몇 주에 그랬다는 뜻이고, 앞으로도 꼭 그렇다는 뜻은 아닙니다.</p><p>덜 맞을 수 있는 까닭도 적어 둡니다. 주별 기록은 질문마다 자주 나온 이름 열 개까지만 있고, 그 열 개는 맞춰 본 주까지 포함해 뽑힌 것이라 비율이 조금 높게 나올 수 있습니다. 여러 AI의 답을 합쳐 본 판정(어느 AI인지 고르지 않은 때, 분야 화면)은 이 셈에 들지 않습니다.</p>${tried.length ? html`<details class="tried"><summary>맞춰 본 질문 ${tried.length}개와 GenRank의 원본 기록</summary><ul>${tried.map((x) => html`<li><a href="${genrank.question(x.slug)}" rel="noopener" target="_blank">${x.text}</a> <span>늘 나오던 이름 ${x.all}개 중 ${x.again}개</span></li>`)}</ul></details>` : ""}${from(genrank.question(tried[0]?.slug ?? ""), "주별 기록(첫 질문)", span(proof.from, proof.to))}`
       : html`<p class="lead">맞춰 볼 기록을 모으는 중이에요. 잠시 뒤에 다시 열어 주세요.</p>`
   }</section>
-<section class="wrap two"><div><h2>자료는 어디서 오나</h2><p>모든 횟수와 순위, 답 원문, 참고한 곳은 <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a>이 매주 재서 공개한 것입니다. 이 숫자를 고치거나 순위를 다시 매기지 않습니다. 맞장구가 하는 일은 세 가지입니다. 제품 이름을 브랜드로 묶고, 몇 주나 거듭 나왔는지에 이름을 붙이고, 그 이름이 다음 주에도 맞았는지 셈합니다.</p><p>GenRank의 이름 목록에는 ‘코웨이’와 ‘코웨이 아이콘 얼음정수기 미니’가 따로 있습니다. 제품 이름은 답마다 조금씩 달라서, 앞에 같은 브랜드가 적힌 이름을 하나로 묶습니다. 한 답에 같은 브랜드의 제품이 둘 나올 수 있으므로 횟수를 더하지 않고, 묶음에서 가장 큰 횟수를 ‘적어도’라고 적습니다. 병원과 학원처럼 물건이 아닌 분야는 거의 묶지 않습니다.</p><p>주별 기록은 그 질문에 자주 나온 이름 열 개까지만 있습니다. 거기 없는 이름은 최근 4주의 답에서 셉니다. 어느 AI인지 고르지 않으면 여러 AI의 답을 모두 합쳐 세고, 무엇을 물었는지 고르지 않으면 분야 순위 10위 안에 든 주를 셉니다.</p><p>자주 나온 이름이 하나도 뽑히지 않은 주는 셈에서 뺍니다. 답에는 이름이 있는데 기록으로 뽑히지 않은 주가 있기 때문입니다. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다.</p><p>새 주의 측정이 끝나면 자료를 새로 받습니다. ${s.edition ? html`지금은 <b>${md(s.edition)} 주</b> 자료를 씁니다.` : "지금은 아직 받은 자료가 없습니다."} 순위를 주별로 이을 때는 재는 방법이 같은 주만 잇습니다.</p><p>네이버와 구글의 AI는 둘씩 들어 있어서, AI 여러 곳이 말했다고 여러 회사가 말했다는 뜻은 아닙니다. 어느 모델인지, 값과 조건은 보지 않습니다.</p><p>‘상위 이름에 없음’은 그 분야의 상위 50개 이름과 맞춰 본 결과입니다. 이름이 다르게 적히면 못 찾을 수 있어요. 가짜라는 뜻이 아닙니다.</p><p>이름이 잘못 묶였거나 고칠 것이 있으면 <a href="https://github.com/chiho489-droid/matjanggu/issues" rel="noopener">여기에 알려 주세요</a>. GenRank의 측정 자체에 대한 정정은 <a href="https://www.genrank.com/governance#corrections" rel="noopener">GenRank.com</a>이 받습니다.</p></div>
+<section class="wrap two"><div><h2>자료는 어디서 오나</h2><p>모든 횟수와 순위, 답 원문, 참고한 곳은 <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a>이 매주 재서 공개한 것입니다. 이 숫자를 고치거나 순위를 다시 매기지 않습니다. 맞장구가 하는 일은 세 가지입니다. 제품 이름을 브랜드로 묶고, 몇 주나 거듭 나왔는지에 이름을 붙이고, 그 이름이 다음 주에도 맞았는지 셈합니다.</p><p>GenRank의 이름 목록에는 ‘코웨이’와 ‘코웨이 아이콘 얼음정수기 미니’가 따로 있습니다. 제품 이름은 답마다 조금씩 달라서, 앞에 같은 브랜드가 적힌 이름을 하나로 묶습니다. 한 답에 같은 브랜드의 제품이 둘 나올 수 있으므로 횟수를 더하지 않고, 묶음에서 가장 큰 횟수를 ‘적어도’라고 적습니다. 병원과 학원처럼 물건이 아닌 분야는 거의 묶지 않습니다.</p><p>주별 기록은 그 질문에 자주 나온 이름 열 개까지만 있습니다. 거기 없는 이름은 최근 4주의 답에서 셉니다. 같은 브랜드의 다른 제품으로 나와 기록에서 빠진 주는, 4주의 답으로 확인되는 만큼만 채웁니다. 어느 AI인지 고르지 않으면 여러 AI의 답을 모두 합쳐 세고, 무엇을 물었는지 고르지 않으면 그 분야의 대표 질문으로 봅니다.</p><p>자주 나온 이름이 하나도 뽑히지 않은 주는 셈에서 뺍니다. 답에는 이름이 있는데 기록으로 뽑히지 않은 주가 있기 때문입니다. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다.</p><p>새 주의 측정이 끝나면 자료를 새로 받습니다. ${s.edition ? html`지금은 <b>${md(s.edition)} 주</b> 자료를 씁니다.` : "지금은 아직 받은 자료가 없습니다."} 순위를 주별로 이을 때는 재는 방법이 같은 주만 잇습니다.</p><p>네이버와 구글의 AI는 둘씩 들어 있어서, AI 여러 곳이 말했다고 여러 회사가 말했다는 뜻은 아닙니다. 어느 모델인지, 값과 조건은 보지 않습니다.</p><p>‘상위 이름에 없음’은 그 분야의 상위 50개 이름과 맞춰 본 결과입니다. 이름이 다르게 적히면 못 찾을 수 있어요. 가짜라는 뜻이 아닙니다.</p><p>이름이 잘못 묶였거나 고칠 것이 있으면 <a href="https://github.com/chiho489-droid/matjanggu/issues" rel="noopener">여기에 알려 주세요</a>. GenRank의 측정 자체에 대한 정정은 <a href="https://www.genrank.com/governance#corrections" rel="noopener">GenRank.com</a>이 받습니다.</p></div>
 <div><h2>붙여 넣은 글은 어디로 가나</h2><p>붙여 넣은 글은 어디로도 보내지 않습니다. 이름 찾기는 이 기기의 브라우저 안에서 합니다. 결과를 만들려고 서버에 보내는 것은 분야와, 기록에 이미 있는 브랜드의 이름표뿐입니다. 직접 적은 분야 이름이 목록에 없으면 그 말로 GenRank에서 분야를 찾아봅니다. 기록에 없는 이름은 주소의 # 뒤에만 남고, 이 부분은 서버로 전송되지 않습니다. 서버는 그 수만 압니다.</p><p>‘ChatGPT에 다시 묻기’ 같은 단추를 누르면, 되물을 말이 그 AI의 새 대화에 들어갑니다. ‘값 알아보기’를 누르면 그 이름이 네이버 검색으로 갑니다. 누르기 전에는 어디로도 가지 않습니다.</p><p>‘다르게 적힌 이름인지 찾아보기’를 누르면 그 이름 하나만 GenRank에 물어봅니다. 지난번에 가려낸 목록은 이 기기에만 저장되고 언제든 지울 수 있어요. 광고나 방문 추적은 없습니다.</p></div></section>
 <section class="wrap"><h2>믿어도 되는 만큼만</h2><p>AI가 늘 말하는 이름은 널리 알려진 이름일 가능성이 큽니다. 품질, 가격, 나에게 맞는지는 따로 확인해야 합니다. 처음 나온 이름이라고 나쁜 제품도 아닙니다. 작은 가게나 새 제품은 원래 덜 나옵니다. 병원, 금융, 법률처럼 되돌리기 어려운 선택은 전문가와 공식 자료로 확인하세요.</p></section>`;
 }

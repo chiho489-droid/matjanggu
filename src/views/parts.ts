@@ -38,17 +38,17 @@ export const leftRate = (t: Tally | null): number | null => (t ? t.said / t.of /
 
 export const markTag = (m: Mark): Raw => html`<span class="tag tag-${m}">${MARK[m].word}</span>`;
 
-/** 검산을 한 문장으로. "늘 나오던 이름은 그다음 주에도 열 번 중 아홉 번 나왔어요" */
+/** 검산을 한 문장으로 */
 export const proofLine = (p: Proof): string =>
-  `늘 나오던 이름은 그다음 주에도 10번 중 ${ofTen(p.groups.steady)}번 나왔고, 드나들던 이름은 ${ofTen(p.groups.comes)}번이었어요.`;
+  `모든 질문을 맞춰 보면, 받은 답에서 늘 나오던 이름은 10개 중 ${ofTen(p.groups.steady)}개, 드나들던 이름은 ${ofTen(p.groups.comes)}개, 어쩌다 나온 이름은 ${ofTen(p.groups.once)}개가 다음 주에도 나왔어요.`;
 
 const TEN: [Group, string][] = [
   ["steady", "늘 나오던 이름"],
   ["comes", "드나들던 이름"],
   ["once", "어쩌다 나온 이름"],
-  ["first", "처음 나온 이름"],
+  ["first", "처음 본 이름"],
 ];
-/** 열 번이면 몇 번 다시 나왔나를 북 열 개로 보인다. */
+/** 열 개면 몇 개가 다시 나왔나를 북 열 개로 보인다. */
 export function proofBlock(p: Proof, full = false): Raw {
   return html`<ul class="tens">${TEN.map(([k, label]) => {
     const g = p.groups[k],
@@ -57,7 +57,7 @@ export function proofBlock(p: Proof, full = false): Raw {
       ? ""
       : html`<li><b>${label}</b>${raw(
           `<svg viewBox="0 0 200 20" aria-hidden="true" focusable="false">${Array.from({ length: 10 }, (_, i) => `<circle class="${i < n ? "on" : "off"}" cx="${i * 20 + 10}" cy="10" r="7.6"/>`).join("")}</svg>`,
-        )}<span>${n ? `10번 중 ${n}번` : "거의 안 나옴"}${full ? html` <small>${g.all}개 중 ${g.again}개</small>` : ""}</span></li>`;
+        )}<span>10개 중 ${n}개${full ? html` <small>${g.all}개 중 ${g.again}개</small>` : ""}</span></li>`;
   })}</ul>`;
 }
 
@@ -93,7 +93,7 @@ export function steady(ranks: (number | null)[] | undefined, h: Pick<History, "w
         `<rect class="${r !== null && r <= 10 ? "on" : "off"}" x="${i * w}" y="1" width="11" height="14" rx="2"><title>${md(h.weeks[i] ?? "")} 주: ${r === null ? "순위 밖" : `${r}위`}</title></rect>`,
     )
     .join("");
-  return html`<div class="steady"><svg viewBox="0 0 ${n * w} 16" width="${n * w}" height="16" role="img" aria-label="최근 ${n}주 가운데 ${inTop}주 10위 안">${raw(boxes)}</svg><span>${brief ? "" : "GenRank 순위"}${many && !brief ? "(묶은 이름 가운데 가장 높은 것)" : ""}${brief ? "" : ": "}최근 ${n}주 가운데 <b>${inTop}주</b> 10위 안${last ? html`, 지금 ${last}위` : ", 지금은 순위 밖"}${n > 1 ? html` (${n - 1}주 전에는 ${ranks[0] ? `${ranks[0]}위` : "순위 밖"})` : ""}</span>${h.cut && !brief ? html`<span class="note">그 앞 주는 재는 방법이 달라 잇지 않았어요.</span>` : ""}</div>`;
+  return html`<div class="steady"><svg viewBox="0 0 ${n * w} 16" width="${n * w}" height="16" role="img" aria-label="최근 ${n}주 가운데 ${inTop}주 10위 안">${raw(boxes)}</svg><span>${brief ? "" : "GenRank 순위"}${many && !brief ? "(묶은 이름 가운데 가장 높은 것)" : ""}${brief ? "" : ": "}최근 ${n}주 가운데 <b>${inTop}주</b> 10위 안${last ? html`, 지금 ${last}위` : ", 지금은 순위 밖"}${n > 1 ? html` (${n - 1}주 전에는 ${ranks[0] ? `${ranks[0]}위` : "순위 밖"})` : ""}</span>${h.cut && !brief ? html` <span class="note">그 앞 주는 재는 방법이 달라 잇지 않았어요.</span>` : ""}</div>`;
 }
 
 /** 같은 질문을 매주 다시 물었을 때 이름이 어떻게 드나드는지. 답 하나가 제비 한 번이라는 것을 눈으로 보인다. */
@@ -140,7 +140,7 @@ export function replayBlock(
         },
       )}</tr>`,
   )}</tbody></table></div>
-${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[weeks[0]!]!, r.weeks[weeks.at(-1)!]!))}<p class="note">숫자는 그 주의 답에서 이름이 나온 차례입니다. 빈칸은 나오지 않은 주예요.${have.size ? ` 붉은 줄은 ${whose}에 있는 이름입니다.` : ""}${alone ? "" : " 이 화면의 다른 횟수는 이 분야의 질문을 모두 합친 것이고, 이 표는 그중 질문 하나만 본 것입니다."} 그사이 검색 결과나 AI가 바뀐 영향도 들어 있어요. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다. GenRank가 매주 한 번씩 물은 기록이며, 이 질문에서 가장 자주 나온 이름 10개까지만 보고 제품 이름은 브랜드로 묶어서, 차례가 건너뛰기도 합니다.</p></section>`;
+${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[weeks[0]!]!, r.weeks[weeks.at(-1)!]!))}<p class="note">숫자는 그 주의 답에서 이름이 나온 차례입니다. 빈칸은 그 주의 답에서 뽑힌 이름에 없는 주예요. 답을 받지 못했거나 이름이 하나도 뽑히지 않은 주는 뺐어요.${have.size ? ` 붉은 줄은 ${whose}에 있는 이름입니다.` : ""}${alone ? "" : " 이 화면의 다른 횟수는 이 분야의 질문을 모두 합친 것이고, 이 표는 그중 질문 하나만 본 것입니다."} 그사이 검색 결과나 AI가 바뀐 영향도 들어 있어요. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다. GenRank가 매주 한 번씩 물은 기록이며, 이 질문에서 가장 자주 나온 이름 10개까지만 보고 제품 이름은 브랜드로 묶어서, 차례가 건너뛰기도 합니다.</p></section>`;
 }
 
 /** 이름만으로는 무엇인지 알기 어려운 AI들 */

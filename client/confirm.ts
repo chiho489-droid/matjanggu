@@ -17,7 +17,7 @@ export function confirmNames(
   o: {
     label: string;
     /** 무엇을 물은 답인지 고르게 할지 */ ask?: boolean;
-    go: (refs: string[], odd: string[], q: string) => void;
+    go: (refs: string[], odd: string[], q: string, labels: [string, string][]) => void;
     topic?: (key: string) => void;
   },
 ): void {
@@ -133,8 +133,8 @@ export function confirmNames(
       el(
         "small",
         a.near
-          ? "글을 보고 짐작했어요. 고르면 그 질문의 기록도 함께 보여 드려요."
-          : "비슷한 질문을 고르면 그 질문의 기록도 함께 보여 드려요.",
+          ? "글을 보고 짐작했어요. 맞는지 봐 주세요. 이 질문을 매주 물은 기록으로 가려요."
+          : "비슷한 질문을 고르면 그 질문을 매주 물은 기록으로 가려요. 고르지 않으면 대표 질문으로 봐요.",
       ),
     );
   }
@@ -151,6 +151,7 @@ export function confirmNames(
       [...new Set(on.flatMap((r) => r.ref ?? []))],
       [...new Set(on.filter((r) => !r.ref).map((r) => r.label.slice(0, 30)))],
       which.value,
+      on.flatMap((r): [string, string][] => (r.ref ? [[r.ref, r.label]] : [])),
     );
   });
   const parts: HTMLElement[] = [title, hint, list, add, out, ...(asked.childElementCount ? [asked] : []), go];

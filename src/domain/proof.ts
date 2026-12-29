@@ -1,21 +1,23 @@
 /**
- * 검산: 이 판정이 정말 다음 주를 말해 주나. 마지막 주의 답을 가려 두고 그 전까지의 기록으로 이름을 나눈 다음,
- * 가려 둔 답에 그 이름이 나왔는지 센다. GenRank가 잰 기록으로 맞장구가 셈한 것이고, 새 주가 나올 때마다 다시 셈한다.
+ * 검산: 이 판정이 정말 다음 주를 말해 주나.
+ * 쓰는 사람의 처지와 똑같이 센다. 어느 주의 답을 '내가 받은 답'으로 보고, 거기 나온 이름을 그 앞 주까지의 기록으로 나눈 다음,
+ * 그다음 주의 답에도 나왔는지 본다. 되는 주마다 해 보고 모두 합친다.
+ * GenRank가 잰 기록으로 맞장구가 셈한 것이고, 새 주가 나올 때마다 다시 셈한다.
  */
 import type { Replay } from "../genrank.ts";
 import { markOf, type Mark } from "./again.ts";
 
 export type Group = Exclude<Mark, "none">;
 export interface Proof {
-  /** 가려 둔 주 */ week: string;
-  /** 그 앞 주. 여기까지의 기록으로 나눴다. */ until: string;
+  /** 맞춰 본 답의 첫 주와 마지막 주 */ from: string;
+  to: string;
   questions: number;
   groups: Record<Group, { again: number; all: number }>;
 }
 /** 나누기 전에 적어도 이만큼은 물어본 것만 쓴다. */
 const BEFORE = 4;
 
-export function prove(replays: readonly Replay[], week: string): Proof | null {
+export function count(replays: readonly Replay[]): Proof {
   const groups: Proof["groups"] = {
     steady: { again: 0, all: 0 },
     comes: { again: 0, all: 0 },
@@ -23,28 +25,39 @@ export function prove(replays: readonly Replay[], week: string): Proof | null {
     first: { again: 0, all: 0 },
   };
   let questions = 0,
-    until = "";
+    from = "9",
+    to = "";
   for (const r of replays) {
-    const last = r.weeks.indexOf(week);
-    if (last < 1) continue;
     let used = false;
     for (const one of Object.values(r.by)) {
-      if (!one.asked[last]) continue;
-      const before = one.asked.flatMap((x, i) => (x && i < last ? [i] : []));
-      if (before.length < BEFORE) continue;
-      used = true;
-      if (r.weeks[last - 1]! > until) until = r.weeks[last - 1]!;
-      for (const n of r.names) {
-        const said = (w: number): boolean => (one.order[n.ref]?.[w] ?? null) !== null;
-        const g = groups[markOf({ by: "weeks", said: before.filter(said).length, of: before.length, hit: null }) as Group];
-        g.all++;
-        if (said(last)) g.again++;
+      const at = one.asked.flatMap((x, i) => (x ? [i] : []));
+      // i: 내가 받은 답으로 보는 주, i + 1: 맞춰 볼 다음 주
+      for (let i = BEFORE; i < at.length - 1; i++) {
+        const next = r.weeks[at[i + 1]!]!;
+        for (const n of r.names) {
+          const said = (k: number): boolean => (one.order[n.ref]?.[at[k]!] ?? null) !== null;
+          if (!said(i)) continue;
+          let before = 0;
+          for (let k = 0; k < i; k++) if (said(k)) before++;
+          const g = groups[markOf({ by: "weeks", said: before, of: i, hit: null }) as Group];
+          g.all++;
+          if (said(i + 1)) g.again++;
+          used = true;
+          if (next < from) from = next;
+          if (next > to) to = next;
+        }
       }
     }
     if (used) questions++;
   }
-  return groups.steady.all >= 20 && groups.comes.all >= 20 ? { week, until, questions, groups } : null;
+  return { from, to, questions, groups };
 }
 
-/** 열 번이면 몇 번인가 */
+/** 새 주의 기록이 아직 모자라면 말하지 않는다. 몇 개 안 되는 것으로 비율을 말하지도 않는다. */
+export function prove(replays: readonly Replay[], week: string): Proof | null {
+  const p = count(replays);
+  return p.to === week && p.groups.steady.all >= 20 && p.groups.comes.all >= 20 ? p : null;
+}
+
+/** 열 개면 몇 개인가 */
 export const ofTen = (g: { again: number; all: number }): number => (g.all ? Math.round((g.again / g.all) * 10) : 0);
