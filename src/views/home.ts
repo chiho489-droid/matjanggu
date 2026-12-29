@@ -1,5 +1,6 @@
 import { aiTag } from "../ai.ts";
 import { MARK } from "../domain/again.ts";
+import { percent } from "../domain/proof.ts";
 import { weeksOf } from "../domain/repeat.ts";
 import { genrank } from "../links.ts";
 import type { Front } from "../shelf.ts";
@@ -20,9 +21,9 @@ const demoHref = (d: NonNullable<Front["demo"]>): string =>
 
 export function homeBand(f: Front, mock: boolean): Raw {
   return html`<section class="hero"><div class="wrap hero-grid"><div class="hero-say"><p class="crumb">AI 추천 답 가려내기</p><h1>AI가 골라 준 그 물건,<br>다음 주에도 추천할까?</h1>
-<p>사기 전에 AI의 추천 답을 붙여 넣으세요. <b>매주 다시 물어도 늘 나오는 이름</b>과 어쩌다 나온 이름을 가려 드려요.</p><div class="last" id="history" data-edition="${f.status.edition ?? ""}" hidden><h2>지난번에 가려낸 이름</h2><ul class="past" id="past"></ul></div></div>
+<p>사기 전에 AI의 추천 답을 붙여 넣으세요. <b>매주 다시 물어도 꾸준히 나오는 이름</b>과 어쩌다 나온 이름을 가려 드려요.</p><div class="last" id="history" data-edition="${f.status.edition ?? ""}" hidden><h2>지난번에 가려낸 이름</h2><ul class="past" id="past"></ul></div></div>
 <form id="tool" class="tool" novalidate>
-<label for="answer">AI가 추천해 준 답</label>
+<div class="label-row"><label for="answer">AI가 추천해 준 답</label><button class="link" type="button" id="paste" hidden>붙여 넣기</button></div>
 <textarea id="answer" name="answer" rows="7" maxlength="20000" placeholder="ChatGPT, Gemini 같은 AI에게 받은 답을 그대로 붙여 넣으세요."></textarea>
 <div class="tool-row"><div><label for="ai">어느 AI의 답인가요?</label><select id="ai" name="ai"><option value="">잘 모르겠어요</option>${f.surfaces.map(
     (s) => {
@@ -50,20 +51,20 @@ function demoBlock(d: NonNullable<Front["demo"]>, mock: boolean): Raw {
       names: aliases(x),
       hit: weeksOf(d.replay, id, x.ref)?.hit ?? null,
     }));
-  return html`<div class="answer demo" id="demo">${bigDrum}<h2>${ai}의 ${mock ? "(지어낸) " : "실제 "}답을 칠해 봤어요</h2><p class="ask-line">“${d.question}”</p>${weeks.length >= 3 ? flipper(weeks, tracks, extraNames(d.replay, id, new Set(d.rows.map((x) => x.ref))), ai) : ""}${painted(d.text, tracks)}${paintKey}${from(genrank.question(d.slug), "이 질문 기록", weeks.length ? span(weeks[0]!, weeks.at(-1)!) : span(d.from, d.to))}<p class="after"><a class="go go-b" href="${demoHref(d)}">이 답의 결과 모두 보기</a></p></div>`;
+  return html`<div class="answer demo" id="demo">${bigDrum}<h2>${ai}의 ${mock ? "(지어낸) " : "실제 "}답을 칠해 봤어요</h2><p class="ask-line">“${d.question}”에 ${md(d.to)} 주에 한 답</p>${weeks.length >= 3 ? flipper(weeks, tracks, extraNames(d.replay, id, new Set(d.rows.map((x) => x.ref))), ai) : ""}${painted(d.text, tracks)}${paintKey}${from(genrank.question(d.slug), "이 질문 기록", weeks.length ? span(weeks[0]!, weeks.at(-1)!) : span(d.from, d.to))}<p class="after"><a class="go go-b" href="${demoHref(d)}">이 답의 결과 모두 보기</a></p></div>`;
 }
 
 /** 제목의 물음에 대한 답. 지난 기록으로 맞춰 본 숫자이고, 매주 다시 셈한다. */
 function proofCard(f: Front): Raw {
   const p = f.proof;
   if (!p) return html``;
-  return html`<div class="proof" id="proof"><h2>받은 답에 있던 이름, 다음 주에도 나왔나</h2><p>물건과 서비스를 묻는 질문 ${p.questions}개의 지난 기록으로 맞춰 봤어요.</p>${proofBlock(p)}<p class="note">셈은 맞장구가 했고 새 주마다 다시 해요. <a href="/about#proof">어떻게 셌나, 어느 질문인가</a></p>${from(f.demo ? genrank.question(f.demo.slug) : "https://www.genrank.com/ko-kr", "주별 기록(예: 칠한 답의 질문)", span(p.from, p.to))}</div>`;
+  return html`<div class="proof" id="proof"><h2>받은 답에 있던 이름, 다음 주에도 나왔나</h2><p>${p.lately.all ? html`<b>이번 주 성적: 꾸준하다고 본 이름 ${p.lately.all}개 중 ${p.lately.again}개(${percent(p.lately)}%)가 ${md(p.to)} 주에도 나왔어요.</b> ` : ""}질문 ${p.questions}개를 여러 주에 걸쳐 맞춰 본 값은 아래와 같아요.</p>${proofBlock(p)}<p class="note">셈은 맞장구가 했고 새 주마다 다시 해요. <a href="/about#proof">어떻게 셌나, 어느 질문인가</a></p>${from(f.demo ? genrank.question(f.demo.slug) : "https://www.genrank.com/ko-kr", "주별 기록(예: 칠한 답의 질문)", span(p.from, p.to))}</div>`;
 }
 
 /** 매주 달라지는 것: 이번 주에 판정이 바뀐 이름 */
 function newsSection(f: Front): Raw {
   if (!f.news.length) return html``;
-  return html`<section class="wrap" id="news"><h2>이번 주에 판정이 바뀐 이름</h2><p class="lead">${md(f.status.edition)} 주의 기록이 더해지면서 달라졌어요. 다음 기록은 월요일에 나옵니다.</p><ul class="news-list">${f.news.map((x) => html`<li><a href="/c/${x.key}?ai=${encodeURIComponent(aiTag(x.ai).tag)}&amp;q=${encodeURIComponent(x.slug)}">${x.topic}, ${aiTag(x.ai).short}</a><span><b>${x.name}</b> ‘${MARK[x.was].word}’ → ‘${MARK[x.is].word}’</span></li>`)}</ul></section>`;
+  return html`<section class="wrap" id="news"><h2>이번 주에 판정이 바뀐 이름</h2><p class="lead">${md(f.status.edition)} 주 측정이 더해지면서 달라졌어요. 다음 기록은 월요일에 나옵니다.</p><ul class="news-list">${f.news.map((x) => html`<li><span>${x.topic}, ${aiTag(x.ai).short}</span><span><a href="/c/${x.key}/b/${encodeURIComponent(x.ref)}">${x.name}</a> ‘${MARK[x.was].word}’ → ‘${MARK[x.is].word}’</span><a class="src-link" href="${genrank.question(x.slug)}" rel="noopener" target="_blank">GenRank 기록<span class="sr"> (${x.topic})</span></a></li>`)}</ul></section>`;
 }
 
 export function homeBody(f: Front): Raw {

@@ -127,3 +127,26 @@ export function reasonFor(
   }
   return spare && !BOAST.test(spare) && !GOODS.test(spare) ? spare : null;
 }
+
+/**
+ * 그 말이 어느 제품 이야기인지: 말이 나온 자리에서 거슬러 올라가 그 브랜드가 적힌 줄을 찾는다.
+ * 같은 브랜드의 다른 모델 사양을 추천받은 모델의 것으로 읽지 않게 하려는 것이다.
+ */
+export function modelOf(text: string, quote: string, called: readonly string[]): string | null {
+  const lines = text.split("\n").map(tidy),
+    key = quote.replace(/[….]+$/, "").slice(0, 12),
+    at = lines.findIndex((l) => l.includes(key));
+  if (at < 0) return null;
+  for (let i = at; i >= Math.max(0, at - 6); i--) {
+    const line = i === at ? lines[i]!.slice(0, lines[i]!.indexOf(key)) : lines[i]!;
+    if (!called.some((n) => n.length > 1 && line.toLowerCase().includes(n.toLowerCase()))) continue;
+    const name = line
+      .replace(/^[\s•*·-]*(?:\d{1,2}[.)]\s*)?/, "")
+      .replace(/^.*\|\s*(?=\S)/, "")
+      .split(/[:：。]|\.\s/)[0]!
+      .replace(/\s*[—–-]\s*$/, "")
+      .trim();
+    return name.length >= 2 && name.length <= 34 && !called.includes(name) ? name : null;
+  }
+  return null;
+}

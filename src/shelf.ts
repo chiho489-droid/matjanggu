@@ -65,6 +65,7 @@ export interface News {
   topic: string;
   slug: string;
   ai: string;
+  ref: string;
   name: string;
   was: Mark;
   is: Mark;
@@ -89,7 +90,7 @@ export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "sha
 export type Reply<T> = { ok: true; data: T } | Miss;
 
 /** 검산하는 규칙을 고치면 올린다. */
-const LOOK_AT_PROOF = 4;
+const LOOK_AT_PROOF = 5;
 /** 사고 고르는 분야. 인물, 회사 같은 분야는 검산과 사이트맵에 넣지 않는다. */
 const buyable = (key: string): boolean => /^(?:products|services)\b/.test(key);
 const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
@@ -242,9 +243,11 @@ export class Shelf extends DurableObject<Env> {
           )
           .slice(0, 1);
       });
-    // 새로 늘 나오게 된 이름부터
-    news.sort((a, b) => Number(b.is === "steady") - Number(a.is === "steady"));
-    this.kv.set("proof", { mark, proof, tried, news: news.slice(0, 6) });
+    // 꾸준해진 이름과 꾸준하지 않게 된 이름을 번갈아 싣는다.
+    const up = news.filter((x) => x.is === "steady"),
+      down = news.filter((x) => x.was === "steady"),
+      both = up.flatMap((x, k) => (down[k] ? [x, down[k]] : [x])).concat(down.slice(up.length));
+    this.kv.set("proof", { mark, proof, tried, news: both.slice(0, 6) });
   }
   private proved(): { proof: Proof; tried: Tried[]; news: News[] } | null {
     const have = this.kv.get<{ mark: string; proof: Proof; tried: Tried[]; news: News[] }>("proof");
@@ -266,7 +269,7 @@ export class Shelf extends DurableObject<Env> {
 
   /**
    * 첫 화면에서 가려 보일 답 하나를 정한다. 받아 둔 분야를 모두 견주어 고르고, 다 받고 나면 판이 바뀔 때까지 같은 답을 쓴다.
-   * 늘 나오는 이름과 드나드는 이름이 함께 있는 답을 고른다. 거의 말하지 않는 이름이 든 답은 뒤로 미룬다.
+   * 꾸준히 나오는 이름과 드나드는 이름이 함께 있는 답을 고른다. 거의 말하지 않는 이름이 든 답은 뒤로 미룬다.
    * 첫 화면에서 어느 회사를 깎아내리는 것처럼 보이지 않게 하려는 것이다.
    */
   private async pickDemo(items: CatalogItem[], done: boolean): Promise<void> {
@@ -428,7 +431,7 @@ export class Shelf extends DurableObject<Env> {
     const find = (k: string | null) => cat.data.items.find((c) => c.key === k) ?? null;
     const siblings = cat.data.items
       .filter((c) => c.brands > 0 && c.key !== key && (c.parent === key || (item.parent !== null && c.parent === item.parent)))
-      .slice(0, 12);
+      .slice(0, item.brands > 0 && item.level > 0 ? 12 : 40);
     return {
       ok: true,
       data: {

@@ -1,4 +1,5 @@
 /** 칠한 답을 한 주씩 넘긴다. 첫 화면의 예시와 결과 화면이 함께 쓴다. */
+import { neun } from "../src/domain/josa.ts";
 import { $ } from "./common.ts";
 
 interface Bit {
@@ -37,7 +38,7 @@ export function player(o: { auto: boolean; each?: (week: number | null) => void 
       m.classList.toggle("off", !!t?.hit && t.hit[w] !== "1");
       m.classList.toggle("dim", !t?.hit);
     }
-    say.textContent = `${weeks[w]} 주에 물었을 때: ${on.length ? on.map((t) => t.name).join(", ") : "이 이름들은 하나도 없었어요"}`;
+    say.textContent = `${weeks[w]} 주 답에 나온 이름: ${on.length ? on.map((t) => t.name).join(", ") : "하나도 없음"}`;
     o.each?.(w);
   };
   const stop = (done: boolean): void => {
@@ -46,10 +47,13 @@ export function player(o: { auto: boolean; each?: (week: number | null) => void 
     at = -1;
     box.classList.remove("on");
     for (const e of [...chips, ...marks()]) e.classList.remove("off", "dim");
-    const always = tracks.filter((t) => t.hit && !t.hit.includes("0")).map((t) => t.name),
+    const count = (t: Bit): number => [...t.hit].filter((x) => x === "1").length,
+      always = tracks.filter((t) => t.hit && !t.hit.includes("0")).map((t) => t.name),
+      // 가장 뜻밖인 것: 이 답에는 있지만 거의 나오지 않던 이름
+      rare = tracks.filter((t) => t.hit && count(t) * 2 <= weeks.length).sort((a, b) => count(a) - count(b))[0],
       more = extra[0];
     say.textContent = done
-      ? `${weeks.length}주 내내 나온 이름은 ${always.length ? `${always.join(", ")}${always.length < tracks.length ? "뿐이에요" : "예요"}` : "없어요"}.${more ? ` 이 답에 없는 ${more.name}도 ${[...more.hit].filter((x) => x === "1").length}주 나왔어요.` : ""}`
+      ? `${weeks.length}주 내내 나온 이름은 ${always.length ? `${always.join(", ")}${always.length < tracks.length ? "뿐이에요" : "예요"}` : "없어요"}.${rare ? ` ${neun(rare.name)} ${count(rare)}주만 나왔어요.` : more ? ` 이 답에 없는 ${more.name}도 ${count(more)}주 나왔어요.` : ""}`
       : `${ai}에게 같은 질문을 ${weeks.length}주 동안 물었을 때, 이 이름들이 나왔을까요?`;
     btn.textContent = done ? "다시 넘겨 보기" : rest;
     o.each?.(null);

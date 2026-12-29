@@ -6,9 +6,9 @@ export interface Since {
   /** 견준 주와 지금의 주 */ then: string;
   now: string;
   /** 지난번에 본 기록이 아직 가장 새것이면 true */ early: boolean;
-  /** 그때 늘 나오던 이름 가운데, 지금 주의 답에도 나온 것. 여러 AI를 합쳐 볼 때는 세지 않는다(all이 0). */
+  /** 그때 꾸준히 나오던 이름 가운데, 지금 주의 답에도 나온 것. 여러 AI를 합쳐 볼 때는 세지 않는다(all이 0). */
   kept: { again: number; all: number };
-  moved: { name: string; was: Mark; is: Mark }[];
+  moved: { ref: string; name: string; was: Mark; is: Mark }[];
 }
 
 /** ai: 내 AI. 모르면 undefined이고 여러 AI의 답을 합쳐 본다. week: 지난번에 본 기록의 주. 없으면 바로 앞 주와 견준다. */
@@ -47,6 +47,6 @@ export function since(
     now: r.weeks[last]!,
     early,
     kept: { all: kept.length, again: kept.filter((n) => said(all[0]!, n.ref, last)).length },
-    moved: mine.filter((n) => n.was !== n.is).map(({ name, was, is }) => ({ name, was, is })),
+    moved: mine.filter((n) => n.was !== n.is).map(({ ref, name, was, is }) => ({ ref, name, was, is })),
   };
 }

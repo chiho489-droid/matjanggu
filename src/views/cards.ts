@@ -2,6 +2,7 @@
 import { aiTag } from "../ai.ts";
 import type { Card } from "./card-svg.ts";
 import { MARK, poolRows, tallyText, type Tally } from "../domain/again.ts";
+import { everyWeek } from "../domain/repeat.ts";
 import { ofTen, type Proof } from "../domain/proof.ts";
 import { judge } from "../domain/verdict.ts";
 import type { Answers, Matrix, Replay } from "../genrank.ts";
@@ -14,7 +15,8 @@ const foot = (when: string): string => `출처: GenRank.com${when ? `, ${when}` 
 const big = (r: number | null): number => Math.min(1, (r ?? 0) * 2);
 const share = (t: Tally | null): number | null => (t ? t.said / t.of : null);
 
-export function resultCard(v: CategoryView, m: Matrix, c: Checked): Card {
+export function resultCard(v: CategoryView, m: Matrix, c: Checked, mine: number | null): Card {
+  const w = everyWeek(v.bundle.replay, mine === null ? undefined : m.surfaces[mine]!.id);
   return {
     over: `${v.item.name} 추천 답`,
     title: c.title,
@@ -22,16 +24,19 @@ export function resultCard(v: CategoryView, m: Matrix, c: Checked): Card {
       .slice(0, 5)
       .map((x) => ({ name: x.name, note: `${MARK[x.mark].word} ${tallyText(x.t, null)}`, left: share(x.t), right: big(rate(x.j.others)) })),
     foot: foot(
-      c.rows.some((x) => x.t?.by === "weeks" || x.t?.by === "pool") && v.bundle.replay
-        ? span(v.bundle.replay.weeks[0] ?? null, v.bundle.replay.weeks.at(-1) ?? null)
-        : span(m.from, m.to),
+      w
+        ? span(w.from, w.to)
+        : c.rows.some((x) => x.t?.by === "weeks" || x.t?.by === "pool") && v.bundle.replay
+          ? span(v.bundle.replay.weeks[0] ?? null, v.bundle.replay.weeks.at(-1) ?? null)
+          : span(m.from, m.to),
     ),
   };
 }
 export function homeCard(f: Front): Card {
-  const p = f.proof;
+  const p = f.proof,
+    own = f.demo ? everyWeek(f.demo.replay, f.demo.surfaces[f.demo.surface]?.id) : null;
   return {
-    over: p ? `늘 나오던 이름은 다음 주에도 10개 중 ${ofTen(p.groups.steady)}개` : "사기 전에 붙여 넣는 AI 추천 답",
+    over: p ? `꾸준히 나오던 이름은 다음 주에도 10개 중 ${ofTen(p.groups.steady)}개` : "사기 전에 붙여 넣는 AI 추천 답",
     title: "AI가 골라 준 그 물건, 다음 주에도 추천할까?",
     rows: (f.demo?.rows ?? []).slice(0, 5).map((x) => ({
       name: x.name,
@@ -39,7 +44,9 @@ export function homeCard(f: Front): Card {
       left: share(x.t),
       right: big(rate(x.j.others)),
     })),
-    foot: foot(f.demo?.replay ? span(f.demo.replay.weeks[0] ?? null, f.demo.replay.weeks.at(-1) ?? null) : ""),
+    foot: foot(
+      own ? span(own.from, own.to) : f.demo?.replay ? span(f.demo.replay.weeks[0] ?? null, f.demo.replay.weeks.at(-1) ?? null) : "",
+    ),
   };
 }
 /** '어떻게 세나'의 그림: 검산한 숫자 */
@@ -52,10 +59,10 @@ export function proofCard(p: Proof | null): Card {
   });
   return {
     over: "맞장구가 세는 법",
-    title: "늘 나오던 이름은 다음 주에도 나올까?",
+    title: "꾸준히 나오던 이름은 다음 주에도 나올까?",
     rows: p
       ? [
-          row("늘 나오던 이름", p.groups.steady),
+          row("꾸준히 나오던 이름", p.groups.steady),
           row("오락가락하던 이름", p.groups.comes),
           row("어쩌다 나온 이름", p.groups.once),
           row("기록에 없던 이름", p.groups.first),

@@ -17,7 +17,8 @@ export function confirmNames(
   o: {
     label: string;
     /** 무엇을 물은 답인지 고르게 할지 */ ask?: boolean;
-    go: (refs: string[], odd: string[], q: string, labels: [string, string][]) => void;
+    /** 어느 AI의 답인지 아직 모를 때 고를 것들: [표시, 이름] */ ais?: [string, string][];
+    go: (refs: string[], odd: string[], q: string, labels: [string, string][], ai: string) => void;
     topic?: (key: string) => void;
   },
 ): void {
@@ -138,6 +139,21 @@ export function confirmNames(
       ),
     );
   }
+  const whose = el("select"),
+    owner = el("p", "", "asked");
+  if (o.ais?.length) {
+    const label = el("label", "어느 AI의 답인가요?");
+    whose.id = `${box.id}-ai`;
+    label.htmlFor = whose.id;
+    whose.append(
+      ...[["", "잘 모르겠어요"] as [string, string], ...o.ais].map(([v, t]) => {
+        const p = el("option", t);
+        p.value = v;
+        return p;
+      }),
+    );
+    owner.append(label, whose, el("small", "고르면 그 AI가 매주 한 답으로 가리고, 한 주씩 넘겨 볼 수 있어요."));
+  }
   const go = el("button", o.label, "go");
   go.type = "button";
   go.addEventListener("click", () => {
@@ -152,9 +168,19 @@ export function confirmNames(
       [...new Set(on.filter((r) => !r.ref).map((r) => r.label.slice(0, 30)))],
       which.value,
       on.flatMap((r): [string, string][] => (r.ref ? [[r.ref, r.label]] : [])),
+      whose.value,
     );
   });
-  const parts: HTMLElement[] = [title, hint, list, add, out, ...(asked.childElementCount ? [asked] : []), go];
+  const parts: HTMLElement[] = [
+    title,
+    hint,
+    list,
+    add,
+    out,
+    ...(asked.childElementCount ? [asked] : []),
+    ...(owner.childElementCount ? [owner] : []),
+    go,
+  ];
   if (o.topic && a.others.length) {
     const p = el("p", `‘${a.name}’ 답이 아니면: `, "others");
     for (const g of a.others) {

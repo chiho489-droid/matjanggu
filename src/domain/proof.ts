@@ -14,6 +14,7 @@ export interface Proof {
   to: string;
   questions: number;
   groups: Record<Group, { again: number; all: number }>;
+  /** 꾸준하다고 본 이름의, 가장 새 주 성적만 따로 */ lately: { again: number; all: number };
 }
 /** 나누기 전에 적어도 이만큼은 물어본 것만 쓴다. */
 const BEFORE = 4;
@@ -25,6 +26,12 @@ export function count(replays: readonly Replay[]): Proof {
     once: { again: 0, all: 0 },
     first: { again: 0, all: 0 },
   };
+  const latest =
+      replays
+        .map((r) => r.weeks.at(-1) ?? "")
+        .sort()
+        .at(-1) ?? "",
+    lately = { again: 0, all: 0 };
   let questions = 0,
     from = "9",
     to = "";
@@ -44,6 +51,10 @@ export function count(replays: readonly Replay[]): Proof {
           const g = groups[markOf({ by: "weeks", said: before, of: i, hit: null }) as Group];
           g.all++;
           if (said(i + 1)) g.again++;
+          if (g === groups.steady && next === latest) {
+            lately.all++;
+            if (said(i + 1)) lately.again++;
+          }
           used = true;
           if (next < from) from = next;
           if (next > to) to = next;
@@ -52,7 +63,7 @@ export function count(replays: readonly Replay[]): Proof {
     }
     if (used) questions++;
   }
-  return { from, to, questions, groups };
+  return { from, to, questions, groups, lately };
 }
 
 /** 새 주의 기록이 아직 모자라면 말하지 않는다. 몇 개 안 되는 것으로 비율을 말하지도 않는다. */
@@ -61,5 +72,7 @@ export function prove(replays: readonly Replay[], week: string): Proof | null {
   return p.to === week && p.groups.steady.all >= 20 && p.groups.comes.all >= 20 ? p : null;
 }
 
+/** 몇 퍼센트가 다시 나왔나 */
+export const percent = (g: { again: number; all: number }): number => (g.all ? Math.round((g.again / g.all) * 100) : 0);
 /** 열 개면 몇 개인가 */
 export const ofTen = (g: { again: number; all: number }): number => (g.all ? Math.round((g.again / g.all) * 10) : 0);

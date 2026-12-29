@@ -85,7 +85,7 @@ await writeFile(
     display: "standalone",
     background_color: "#ffcf33",
     theme_color: "#ffcf33",
-    description: "AI가 골라 준 그 물건, 다음 주에도 추천할까? 받은 답에서 늘 나오는 이름을 가려 줍니다.",
+    description: "AI가 골라 준 그 물건, 다음 주에도 추천할까? 받은 답에서 꾸준히 나오는 이름을 가려 줍니다.",
     icons: [
       { src: "/icon.svg", type: "image/svg+xml", sizes: "any" },
       { src: "/icon-192.png", type: "image/png", sizes: "192x192" },

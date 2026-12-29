@@ -7,7 +7,7 @@ export const againLine = (stay: number, gone: number): string =>
       : `다시 물었더니 이름 ${stay}개가 남고 ${gone}개가 빠졌어요`;
 
 /**
- * 결과 화면의 제목. 무엇을 할지로 말한다: 늘 나와서 남겨 둘 이름과, 한 번 더 물을 이름.
+ * 결과 화면의 제목. 무엇을 할지로 말한다: 꾸준히 나와서 남겨 둘 이름과, 한 번 더 물을 이름.
  * 기록에서 못 찾은 이름은 브라우저만 알기 때문에 서버와 브라우저가 함께 쓴다.
  */
 export function headline(total: number, steady: number): string {

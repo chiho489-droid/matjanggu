@@ -41,10 +41,10 @@ export const markTag = (m: Mark): Raw => html`<span class="tag tag-${m}">${MARK[
 
 /** 검산을 한 문장으로 */
 export const proofLine = (p: Proof): string =>
-  `모든 질문을 맞춰 보면, 받은 답에서 늘 나오던 이름은 10개 중 ${ofTen(p.groups.steady)}개, 오락가락하던 이름은 ${ofTen(p.groups.comes)}개, 어쩌다 나온 이름은 ${ofTen(p.groups.once)}개가 다음 주에도 나왔어요.`;
+  `지난 기록으로 맞춰 보면, 받은 답에서 꾸준히 나오던 이름은 10개 중 ${ofTen(p.groups.steady)}개, 오락가락하던 이름은 ${ofTen(p.groups.comes)}개, 어쩌다 나온 이름은 ${ofTen(p.groups.once)}개가 다음 주에도 나왔어요.`;
 
 const TEN: [Group, string][] = [
-  ["steady", "늘 나오던 이름"],
+  ["steady", "꾸준히 나오던 이름"],
   ["comes", "오락가락하던 이름"],
   ["once", "어쩌다 나온 이름"],
   ["first", "기록에 없던 이름"],
@@ -129,7 +129,7 @@ export function replayBlock(
     .sort((a, b) => b.times - a.times);
   const always = rows.filter((x) => x.times === weeks.length).length;
   if (!rows.length) return html``;
-  return html`<section class="wrap" id="replay"><h2>${ai}에게 같은 질문을 매주 한 번씩 물었더니</h2><p class="lead">${text ? html`질문은 “${text}”입니다. ` : ""}이 질문에 자주 나오는 이름 ${rows.length}개 가운데 ${always ? html`<b>${weeks.length}주 내내 나온 이름은 ${always}개</b>${always < rows.length / 2 ? "뿐이에요" : "예요"}` : html`<b>한 주도 빠지지 않은 이름은 없어요</b>`}.${mine === null ? ` 답을 준 AI를 고르지 않아 ${ai}의 기록을 보여 드려요.` : ""}</p>${questions.length > 1 ? html`<details class="who"><summary>다른 질문으로 보기 (${questions.length}개)</summary><nav class="picker" aria-label="다른 질문으로 보기">${questions.slice(0, 8).map((q) => html`<a data-keep="replay" href="${link(q.slug)}#replay" ${q.slug === r.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav></details>` : ""}
+  return html`<section class="wrap" id="replay"><h2>${ai}에게 같은 질문을 매주 한 번씩 물었더니</h2><p class="lead">${text ? html`질문은 “${text}”입니다. ` : ""}이 질문에 자주 나오는 이름 ${rows.length}개 가운데 ${always ? html`<b>${weeks.length}주 내내 나온 이름은 ${always}개</b>${always < rows.length / 2 ? "뿐이에요" : "예요"}` : html`<b>한 주도 빠지지 않은 이름은 없어요</b>`}.${mine === null ? ` 답을 준 AI를 고르지 않아 ${ai}의 기록을 보여 드려요.` : ""}</p>${questions.length > 1 ? html`<details class="who"><summary>다른 질문으로 보기 (${Math.min(12, questions.length)}개)</summary><nav class="picker" aria-label="다른 질문으로 보기">${questions.slice(0, 12).map((q) => html`<a data-keep="replay" href="${link(q.slug)}#replay" ${q.slug === r.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav></details>` : ""}
 <div class="scroll" tabindex="0" role="region" aria-label="${ai}의 주별 답에 나온 이름 표"><table class="replay"><thead><tr><th scope="col">이름</th>${weeks.map((w) => html`<th scope="col">${mdShort(r.weeks[w]!)}</th>`)}</tr></thead><tbody>${rows.map(
     (x) =>
       html`<tr class="${have.has(x.ref) ? "mine" : ""}"><th scope="row">${x.name}${have.has(x.ref) ? html`<span class="sr"> (${whose}에 있음)</span>` : ""}</th>${weeks.map(
@@ -216,7 +216,7 @@ export interface Track {
 }
 const paint = (row: Spot[], tracks: Track[]): Raw =>
   html`${row.map((x) => (x.i === null ? x.text : html`<mark class="k k-${tracks[x.i]!.mark}" data-i="${x.i}">${x.text}</mark>`))}`;
-export const paintKey = html`<p class="paper-key"><span class="k k-steady">늘 나온 이름</span> <span class="k k-comes">오락가락한 이름</span> <span class="k k-once">어쩌다 나온 이름</span> <span class="k k-first">기록에 없는 이름</span></p>`;
+export const paintKey = html`<p class="paper-key"><span class="k k-steady">꾸준히 나온 이름</span> <span class="k k-comes">오락가락한 이름</span> <span class="k k-once">어쩌다 나온 이름</span> <span class="k k-first">기록에 없는 이름</span></p>`;
 export function painted(text: string, tracks: Track[]): Raw {
   const names = tracks.map((x) => x.names),
     short = digest(text, names);
@@ -225,5 +225,12 @@ export function painted(text: string, tracks: Track[]): Raw {
 /** 넘겨 보기의 단추와 이름 조각. extra: 이 답에는 없지만 그 AI가 자주 말한 이름 */
 export function flipper(weeks: string[], tracks: Track[], extra: { name: string; hit: boolean[] }[], ai: string): Raw {
   const bits = (h: boolean[] | null): string => (h ?? []).map(Number).join("");
-  return html`<div class="flip" id="flip-box" data-ai="${ai}" data-weeks="${JSON.stringify(weeks.map((w) => md(w)))}" data-tracks="${JSON.stringify(tracks.map((x) => ({ name: x.name, hit: bits(x.hit) })))}" data-extra="${JSON.stringify(extra.map((x) => ({ name: x.name, hit: bits(x.hit) })))}"><p id="flip-say" class="flip-say" role="status" aria-live="polite">${ai}에게 같은 질문을 ${weeks.length}주 동안 물었을 때, 이 이름들이 나왔을까요?</p><ul class="chips-now" id="flip-names" aria-hidden="true">${tracks.filter((x) => x.hit).map((x) => html`<li>${x.name}</li>`)}${extra.map((x) => html`<li class="extra">${x.name}</li>`)}</ul><button type="button" class="go go-b" id="flip" hidden>${weeks.length}주를 한 주씩 넘겨 보기</button></div>`;
+  return html`<div class="flip" id="flip-box" data-ai="${ai}" data-weeks="${JSON.stringify(weeks.map((w) => md(w)))}" data-tracks="${JSON.stringify(tracks.map((x) => ({ name: x.name, hit: bits(x.hit) })))}" data-extra="${JSON.stringify(extra.map((x) => ({ name: x.name, hit: bits(x.hit) })))}"><p id="flip-say" class="flip-say" role="status" aria-live="polite">${ai}에게 같은 질문을 ${weeks.length}주 동안 물었을 때, 이 이름들이 나왔을까요?</p><ul class="chips-now" id="flip-names" aria-hidden="true">${tracks.filter((x) => x.hit).map((x) => html`<li>${x.name}</li>`)}${extra.map((x) => html`<li class="extra">${x.name}</li>`)}</ul>${
+    tracks.some((x) => !x.hit)
+      ? html`<p class="note">${tracks
+          .filter((x) => !x.hit)
+          .map((x) => x.name)
+          .join(", ")}: 주별 기록이 없어 넘기지 못해요.</p>`
+      : ""
+  }<button type="button" class="go go-b" id="flip" hidden>${weeks.length}주를 한 주씩 넘겨 보기</button></div>`;
 }

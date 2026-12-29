@@ -153,6 +153,12 @@ try {
     };
     await p.goto(APP);
     ok((await p.locator("#answer").isVisible()) && (await p.locator("#answer").boundingBox()).y < 600, "붙여 넣는 칸이 첫 화면에 보인다");
+    ok(
+      (await p.locator("#ai").isHidden()) &&
+        (await p.locator("#flip-names li").last().boundingBox()).y - (await p.locator(".mock").boundingBox()).height < 810,
+      "휴대폰 첫 화면에 주마다 켜지고 꺼지는 이름까지 보인다",
+      JSON.stringify(await p.locator("#flip-names li").last().boundingBox()),
+    );
     await p.click("#tool button[type=submit]");
     ok(/먼저 붙여 넣어/.test(await p.locator("#say").textContent()), "빈 칸이면 할 일을 말한다");
     await read("오늘 점심 뭐 먹지");
@@ -203,7 +209,7 @@ try {
       await p.locator("#check").innerText(),
     );
     ok(
-      /네 번에 세 번 이상 나오면 ‘늘 나와요’/.test(await p.locator(".line figcaption").textContent()),
+      /네 번에 세 번 이상 나오면 ‘꾸준히 나와요’/.test(await p.locator(".line figcaption").textContent()),
       "판정 기준이 결과 카드에 있다",
       await p.locator(".line figcaption").innerText(),
     );
@@ -252,7 +258,7 @@ try {
     await p.locator("#flip-names").scrollIntoViewIfNeeded();
     await p.waitForFunction(() => document.querySelectorAll("#lineup .dots .now").length > 0);
     ok(
-      /주에 물었을 때: /.test(await p.locator("#flip-say").textContent()),
+      /주 답에 나온 이름: /.test(await p.locator("#flip-say").textContent()),
       "칠한 이름들이 저절로 한 주씩 넘어간다",
       await p.locator("#flip-say").textContent(),
     );
@@ -333,6 +339,22 @@ try {
       "되물은 뒤에는 달라진 점이 제목이다",
       await p.locator("h1").textContent(),
     );
+    await p.goto(`${APP}/?again=1`);
+    await p.evaluate((t) => navigator.clipboard.writeText(t), PASTE);
+    await p.click("#paste");
+    await p.waitForFunction(() => document.getElementById("answer").value.includes("달토끼정수"));
+    ok(true, "붙여 넣기 단추로 한 번에 넣는다");
+    await p.click("#tool button[type=submit]");
+    await p.locator("#read-ai").waitFor();
+    await p.selectOption("#read-ai", "chatgpt");
+    await p.selectOption("#read-q", { label: "정수기 많이 쓰는 브랜드끼리 비교해 줘" });
+    await p.locator("#read .go").click();
+    await p.waitForURL(/\/r\?/);
+    ok(/ai=chatgpt/.test(p.url()) && (await p.locator("#flip").isVisible()), "AI를 고르지 않았으면 확인할 때 묻고, 고르면 넘겨 볼 수 있다");
+    const gone = await (
+      await fetch(`${APP}/r?c=products-home-water&ai=chatgpt&b=${["달토끼정수", "사라진이름"].map(encodeURIComponent)}`)
+    ).text();
+    ok(/지금은 볼 수 없는 이름<\/b> 1개/.test(gone) && /이름 2개/.test(gone), "상위 이름에서 빠진 이름을 말없이 지우지 않는다");
     const back = await (
       await fetch(
         `${APP}/r?c=products-home-water&ai=chatgpt&b=${["달토끼정수", "누리워터"].map(encodeURIComponent)}&q=products-home-water-compare&w=2026-12-13`,
@@ -343,7 +365,7 @@ try {
       "알림으로 다시 열면 그사이 달라진 점이 맨 위에 나온다",
     );
     const blind = await (await fetch(`${APP}/r?c=products-home-water&ai=chatgpt&b=${encodeURIComponent("달토끼정수")}`)).text();
-    ok(/물은 말을 몰라 대표 질문으로 봤어요/.test(blind), "물은 말을 고르지 않았으면 대표 질문으로 봤다고 밝힌다");
+    ok(/무엇을 물었는지 몰라 대표 질문으로 봤어요/.test(blind), "물은 말을 고르지 않았으면 대표 질문으로 봤다고 밝힌다");
     const quiet = await (
       await fetch(
         `${APP}/r?c=products-home-water&ai=chatgpt&b=${["달토끼정수", "누리워터"].map(encodeURIComponent)}&p=${encodeURIComponent("달토끼정수")}`,
@@ -403,7 +425,7 @@ try {
     await p.reload();
     await p.locator("#past .moved").waitFor();
     ok(
-      /새 기록에서 달라졌어요: .*‘어쩌다 나와요’ → ‘(?:늘 나와요|오락가락해요)’/.test(await p.locator("#past .moved").innerText()),
+      /새 기록에서 달라졌어요: .*‘어쩌다 나와요’ → ‘(?:꾸준히 나와요|오락가락해요)’/.test(await p.locator("#past .moved").innerText()),
       "다시 오면 새 기록에서 달라진 이름을 알려 준다",
       await p.locator("#past .moved").innerText(),
     );
@@ -423,7 +445,7 @@ try {
     );
     ok(
       (await p.locator("#demo .k-steady").count()) > 0 && (await p.locator("#demo .k-comes").count()) > 0,
-      "첫 화면의 실제 답에 늘 나온 이름과 오락가락한 이름이 함께 칠해져 있다",
+      "첫 화면의 실제 답에 꾸준히 나온 이름과 오락가락한 이름이 함께 칠해져 있다",
     );
     await p.waitForFunction(() => document.querySelectorAll("#demo .off").length > 0);
     ok(true, "누르지 않아도 주마다 이름이 꺼지고 켜진다");
@@ -455,7 +477,7 @@ try {
     await p.fill("#q", "커피");
     await p.keyboard.press("Enter");
     await p.getByRole("link", { name: "커피 프랜차이즈" }).click();
-    await p.locator("summary", { hasText: "한 AI에게만 묻는다면" }).click();
+    await p.locator("summary", { hasText: "한 AI에게만 물으면" }).click();
     await p.locator("#mine .picker").getByText("Claude").click();
     await p.waitForURL(/ai=claude/);
     ok(/Claude만 쓰면 놓치는 이름/.test(await p.locator("#mine").innerText()), "한 AI만 쓸 때 놓치는 이름");
@@ -592,7 +614,7 @@ try {
     ok(map.includes(`${brand}</loc>`) && /q\/products-home-water-best<\/loc>/.test(map), "사이트맵에 분야, 질문, 브랜드가 있다");
     const b = await (await fetch(APP + brand)).text();
     ok(
-      /<title>달토끼정수, AI들은 얼마나 자주 추천하나 \(정수기\)/.test(b) &&
+      /<title>달토끼정수, AI들은 얼마나 자주 말하나 \(정수기\)/.test(b) &&
         /og:image" content="[^"]*\/og\/b\/products-home-water\//.test(b) &&
         /genrank\.com\/ko-kr\/e\//.test(b),
       "브랜드마다 제목, 설명, 공유 그림이 있는 화면",

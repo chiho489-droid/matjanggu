@@ -6,6 +6,7 @@ import { eul, neun, quoteEul } from "../src/domain/josa.ts";
 import { markOf, tallyOf, tallyText } from "../src/domain/again.ts";
 import { ofTen, prove } from "../src/domain/proof.ts";
 import { groupReplay, mend } from "../src/domain/group.ts";
+import { modelOf } from "../src/domain/reasons.ts";
 import { digest, plainText, spots } from "../src/domain/paper.ts";
 import { since } from "../src/domain/since.ts";
 import { toReplay } from "../src/genrank.ts";
@@ -108,7 +109,7 @@ test("검산은 받은 답에 있던 이름만, 그 앞까지의 기록으로 �
     Array.from({ length: 20 }, (_, i) => one(i)),
     "2026-12-27",
   )!;
-  assert.deepEqual([p.from, p.to, p.questions], ["2026-12-27", "2026-12-27", 20]);
+  assert.deepEqual([p.from, p.to, p.questions, p.lately], ["2026-12-27", "2026-12-27", 20, { again: 20, all: 20 }]);
   assert.deepEqual(
     [p.groups.steady, p.groups.comes, p.groups.first],
     [
@@ -134,7 +135,7 @@ test("지난번에 본 뒤로 바뀐 판정과, 남겨 둔 이름이 또 나왔�
     names = ["늘", "새로", "빠짐", "모름"].map((n) => ({ ref: n, name: n }));
   const d = since(r, "x", names, null)!;
   assert.deepEqual([d.then, d.now, d.kept], ["2026-12-20", "2026-12-27", { all: 2, again: 1 }]);
-  assert.deepEqual(d.moved, [{ name: "새로", was: "once", is: "comes" }]);
+  assert.deepEqual(d.moved, [{ ref: "새로", name: "새로", was: "once", is: "comes" }]);
   assert.equal(since(r, "x", names, "2026-12-06")!.then, "2026-12-06", "지난번에 본 주와 견준다");
   assert.equal(since(r, "x", names, "2026-12-27")!.then, "2026-12-20", "그 뒤로 새 기록이 없으면 한 주 전과 견준다");
   assert.equal(since(r, "x", names, "2026-12-27")!.early, true, "새 기록이 나오기 전이면 그렇다고 알린다");
@@ -180,6 +181,13 @@ test("긴 글에서는 이름마다 처음 나온 줄만 뽑고, 앞이 길면 �
     got.map((r) => r.find((x) => x.i !== null)!.i),
     [0, 1],
   );
+});
+test("인용이 어느 제품 이야기인지 붙인다", () => {
+  const text =
+    "1. 맑은고래\n- **맑은고래 비6**: 접는 무게 9.4kg에 등받이가 155도\n- 맑은고래는 무난합니다\n\n2. 물빛상점\n- 조용하다는 평이 많음";
+  assert.equal(modelOf(text, "접는 무게 9.4kg에 등받이가 155도", ["맑은고래"]), "맑은고래 비6");
+  assert.equal(modelOf(text, "조용하다는 평이 많음", ["물빛상점"]), null, "브랜드만 적혔으면 붙이지 않는다");
+  assert.equal(modelOf(text, "없는 말", ["맑은고래"]), null);
 });
 test("4주의 답으로 확인되는 주만 채운다", () => {
   const r = turn("q", { 가: [1, null, null, null, null, null], 나: [2, 1, 1, 1, 1, 1] }),

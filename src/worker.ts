@@ -105,7 +105,7 @@ export default {
           image: "/og/home.png",
           title: "맞장구: AI가 골라 준 그 물건, 다음 주에도 추천할까?",
           description:
-            "사기 전에 AI의 추천 답을 붙여 넣으면, 매주 다시 물어도 늘 나오는 이름과 어쩌다 나온 이름을 가려 드려요. 값 알아보기와 다시 묻기까지 이어집니다. 출처: GenRank.com",
+            "사기 전에 AI의 추천 답을 붙여 넣으면, 매주 다시 물어도 꾸준히 나오는 이름과 어쩌다 나온 이름을 가려 드려요. 값 알아보기와 다시 묻기까지 이어집니다. 출처: GenRank.com",
           band: homeBand(f, mock),
           body: homeBody(f),
           script: "home",
@@ -156,12 +156,13 @@ export default {
         }
         if (path === "/api/r.json")
           return json({ week: got.data.edition, v: Object.fromEntries(c.rows.map((x) => [x.name, x.mark])) }, 200, FRESH);
-        if (path === "/og/r.png") return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c), await visitor(req)));
+        if (path === "/og/r.png")
+          return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c, mine), await visitor(req)));
         return show({
           image: `/og/r.png${url.search}`,
           title: `${name}: ${c.title}`,
           description: kept.length
-            ? `같은 질문을 매주 물어도 늘 나온 이름: ${kept.join(", ")}. 출처: GenRank.com`
+            ? `같은 질문을 매주 물어도 꾸준히 나온 이름: ${kept.join(", ")}. 출처: GenRank.com`
             : "AI가 추천한 이름을, 같은 질문을 매주 다시 물은 기록으로 가렸습니다. 출처: GenRank.com",
           body: resultBody(got.data, m.data, m.old, c, mine, refs, before, unknown, tellAll, picked, {
             assumed,
@@ -248,7 +249,8 @@ export default {
         return show({
           image: "/og/about.png",
           title: "어떻게 세나, 정말 맞나 | 맞장구",
-          description: "늘 나오는 이름과 오락가락하는 이름을 가르는 기준, 지난 기록으로 맞춰 본 결과, 자료 출처와 개인정보를 적었습니다.",
+          description:
+            "꾸준히 나오는 이름과 오락가락하는 이름을 가르는 기준, 지난 기록으로 맞춰 본 결과, 자료 출처와 개인정보를 적었습니다.",
           body: aboutBody(...(await Promise.all([shelf.status(), shelf.tried()]).then(([x, t]) => [x, x.proof, t] as const))),
         });
 

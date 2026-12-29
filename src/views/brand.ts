@@ -12,7 +12,7 @@ import type { CategoryView } from "../shelf.ts";
 import { html, type Raw } from "./html.ts";
 import { dots, from, markKey, markTag, proofLine, span, steady, times, voices } from "./parts.ts";
 
-export const brandTitle = (name: string, topic: string): string => `${name}, AI들은 얼마나 자주 추천하나 (${topic})`;
+export const brandTitle = (name: string, topic: string): string => `${name}, AI들은 얼마나 자주 말하나 (${topic})`;
 export function brandLine(b: Brand, m: Matrix, topic: string): string {
   const { others } = judge(b.said, m.asked, null);
   return `‘${topic}’ 질문에 AI ${others.aisAsked}곳 중 ${others.ais}곳이 ${eul(b.name)} 말했고, 4주 동안 받은 답 ${others.asked}개 중 ${times(others.said, b.least, others.asked)}에 나왔습니다.`;
@@ -46,7 +46,7 @@ export function brandBody(v: CategoryView, m: Matrix, b: Brand): Raw {
         return q ? [{ ai: aiTag(x.ai).short, q }] : [];
       })
     : [];
-  return html`<section class="wrap head"><p class="crumb"><a href="/c/${key}">${topic}</a></p><h1>${b.name}, AI들은 얼마나 자주 추천하나</h1><p class="lead">${brandLine(b, m, topic)} 횟수일 뿐, 좋다는 평가가 아닙니다.</p>${from(genrank.brand(b.ref), `${b.name} 기록`, span(m.from, m.to))}
+  return html`<section class="wrap head"><p class="crumb"><a href="/c/${key}">${topic}</a></p><h1>${b.name}, AI들은 얼마나 자주 말하나</h1><p class="lead">${brandLine(b, m, topic)} 횟수일 뿐, 좋다는 평가가 아닙니다.</p>${from(genrank.brand(b.ref), `${b.name} 기록`, span(m.from, m.to))}
 <p class="acts"><a class="go go-a" href="/?topic=${encodeURIComponent(topic)}#tool">이 이름이 든 답 붙여 넣기</a><a class="go go-b" href="${buy.href}" rel="noopener" target="_blank">${buy.text}</a></p></section>
 ${
   r && weeks.some((x) => x.w.said)

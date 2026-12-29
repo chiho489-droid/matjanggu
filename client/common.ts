@@ -257,6 +257,30 @@ export const savePast = (list: Past[]): void => {
   }
 };
 
+/** 처음 여는 분야는 GenRank에서 받아 오느라 몇 초 걸린다. 누른 뒤 0.6초가 지나도 안 열리면 기다리라고 알린다. */
+export function patience(): void {
+  let timer = 0;
+  const wait = (): void => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      const p = document.createElement("p");
+      p.className = "waiting";
+      p.setAttribute("role", "status");
+      p.textContent = "GenRank에서 기록을 받고 있어요. 처음 여는 분야는 몇 초 걸려요.";
+      document.body.append(p);
+    }, 600);
+  };
+  document.addEventListener("click", (ev) => {
+    const a = (ev.target as Element).closest?.<HTMLAnchorElement>('a[href^="/c/"], a[href^="/r?"]');
+    if (a && !a.target && !ev.defaultPrevented && !(ev as MouseEvent).ctrlKey && !(ev as MouseEvent).metaKey) wait();
+  });
+  for (const f of document.querySelectorAll('form[action="/c"]')) f.addEventListener("submit", wait);
+  addEventListener("pageshow", () => {
+    clearTimeout(timer);
+    document.querySelector(".waiting")?.remove();
+  });
+}
+
 export function serviceWorker(): void {
   if ("serviceWorker" in navigator) addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }

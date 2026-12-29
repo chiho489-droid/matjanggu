@@ -11,6 +11,7 @@ import {
   keepJob,
   lastJob,
   past,
+  patience,
   resultUrl,
   savePast,
   say,
@@ -422,4 +423,5 @@ if (mine && mine.refs === refsNow().join(",")) {
   };
   savePast([{ url, title: document.title, at: Date.now(), ...seenNow() }, ...past().filter((p) => id(p.url) !== id(url))]);
 }
+patience();
 serviceWorker();

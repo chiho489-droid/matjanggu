@@ -1,2 +1,3 @@
-import { serviceWorker } from "./common.ts";
+import { patience, serviceWorker } from "./common.ts";
+patience();
 serviceWorker();

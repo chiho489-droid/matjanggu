@@ -7,16 +7,16 @@ import { weeksOf, type Weeks } from "./repeat.ts";
 import type { Surface } from "./verdict.ts";
 
 export type Mark = "steady" | "comes" | "once" | "first" | "none";
-/** 이만큼 이상에 나왔으면 늘 나오는 이름 */
+/** 이만큼 이상에 나왔으면 꾸준히 나오는 이름 */
 export const STEADY = 3 / 4;
 /** 이만큼 이하에만 나왔으면 어쩌다 나온 이름 */
 export const SELDOM = 1 / 4;
 
 export const MARK: Record<Mark, { word: string; means: string }> = {
-  steady: { word: "늘 나와요", means: "네 번 물으면 세 번 이상 나온 이름" },
+  steady: { word: "꾸준히 나와요", means: "네 번 물으면 세 번 이상 나온 이름" },
   comes: { word: "오락가락해요", means: "나온 주도 있고 빠진 주도 있는 이름" },
   once: { word: "어쩌다 나와요", means: "네 번에 한 번 이하로 나온 이름" },
-  first: { word: "기록에 없어요", means: "이 질문을 매주 물은 기록에 한 번도 없던 이름" },
+  first: { word: "기록에 없어요", means: "이 질문의 기록에서 찾지 못한 이름" },
   none: { word: "아직 몰라요", means: "견줄 기록이 모자란 이름" },
 };
 

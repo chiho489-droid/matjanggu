@@ -1,4 +1,19 @@
-import { $, analyze, fillTopics, getJson, keepJob, lastJob, past, Pick, resultUrl, savePast, say, serviceWorker, Told } from "./common.ts";
+import {
+  $,
+  analyze,
+  fillTopics,
+  getJson,
+  keepJob,
+  lastJob,
+  past,
+  patience,
+  Pick,
+  resultUrl,
+  savePast,
+  say,
+  serviceWorker,
+  Told,
+} from "./common.ts";
 import { confirmNames } from "./confirm.ts";
 import { player } from "./play.ts";
 import { MARK, type Mark } from "../src/domain/again.ts";
@@ -39,9 +54,11 @@ async function run(key?: string): Promise<void> {
       label: "이 이름들로 가려내기",
       topic: (k) => void run(k),
       ask: true,
-      go: (refs, odd, q, labels) => {
-        keepJob({ text: job.text, ai: job.ai, topic: job.topic, refs: refs.slice(0, 20).join(","), labels });
-        location.href = resultUrl({ key: a.key, ai: job.ai, refs, odd, q });
+      ais: job.ai ? [] : [...ai.options].filter((x) => x.value).map((x): [string, string] => [x.value, x.text]),
+      go: (refs, odd, q, labels, chosen) => {
+        const who = job.ai || chosen;
+        keepJob({ text: job.text, ai: who, topic: job.topic, refs: refs.slice(0, 20).join(","), labels });
+        location.href = resultUrl({ key: a.key, ai: who, refs, odd, q });
       },
     });
   } catch (e) {
@@ -87,6 +104,31 @@ sample?.addEventListener("click", async () => {
   }
 });
 
+/** 휴대폰에서는 입력칸을 접어 두었다가, 쓰려고 할 때 펼친다. */
+const unfold = (): void => form.classList.add("open");
+answer.addEventListener("focus", unfold);
+form.addEventListener("submit", unfold);
+sample?.addEventListener("click", unfold);
+if (url.search) unfold();
+
+const paste = $<HTMLButtonElement>("paste");
+if (paste && "readText" in (navigator.clipboard ?? {})) {
+  paste.hidden = false;
+  paste.addEventListener("click", async () => {
+    unfold();
+    try {
+      answer.value = (await navigator.clipboard.readText()).slice(0, 20000);
+      say(
+        answer.value.trim() ? "붙여 넣었어요. 이제 ‘이름 가려내기’를 눌러 보세요." : "복사해 둔 글이 없어요. AI의 답을 먼저 복사해 주세요.",
+      );
+      go.focus();
+    } catch {
+      say("브라우저가 붙여 넣기를 막았어요. 칸을 눌러 직접 붙여 넣어 주세요.");
+      answer.focus();
+    }
+  });
+}
+
 for (const el of [answer, topic]) el.addEventListener("focus", () => void fillTopics().catch(() => {}), { once: true });
 
 if (url.searchParams.has("topic")) {
@@ -114,6 +156,7 @@ else if (!url.searchParams.has("again")) {
     answer.value = j.text;
     topic.value = j.topic;
     ai.value = j.ai;
+    unfold();
   }
 }
 
@@ -163,4 +206,5 @@ if (list.length) {
 }
 // 첫 장면: 실제 답에 칠한 이름이 주마다 켜지고 꺼진다.
 player({ auto: true });
+patience();
 serviceWorker();
