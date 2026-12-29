@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.mock
+.env*
+public/fonts/
+public/*.js
+public/*.css
+public/offline.html
+public/manifest.webmanifest
+public/robots.txt
+public/_headers
+public/icon.svg

@@ -1,0 +1,428 @@
+/** Durable Object: 사서(Librarian)를 하나만 띄워 저장본과 호출 장부를 한곳에서 맡긴다. */
+import { DurableObject } from "cloudflare:workers";
+import { COLD_PER_HOUR, LOOKUP_PER_HOUR, WARM_WORDS } from "./config.ts";
+import { buildIndex, type TopicIndex } from "./domain/detect.ts";
+import { groupAnswers, groupFlow, groupHistory, groupMatrix, groupReplay, type Find, type Grouped } from "./domain/group.ts";
+import { norm } from "./domain/names.ts";
+import { judgeOn, type JudgedBrand, type Surface } from "./domain/verdict.ts";
+import {
+  makeFetcher,
+  OFFICIAL,
+  SPEC,
+  type Answers,
+  type Catalog,
+  type CatalogItem,
+  type Lookup,
+  type Matrix,
+  type Questions,
+  type Replay,
+  type Topics,
+} from "./genrank.ts";
+import { Librarian, type CategoryBundle, type Doc, type Got, type Status, type Store } from "./librarian.ts";
+
+export interface Env {
+  SHELF: DurableObjectNamespace<Shelf>;
+  ASSETS: Fetcher;
+  GENRANK_API_KEY?: string;
+  GENRANK_BASE_URL?: string;
+  GENRANK_REPLAY?: string;
+}
+
+export interface Demo {
+  key: string;
+  slug: string;
+  topic: string;
+  ai: string;
+  surface: number;
+  asked: number[];
+  question: string;
+  rows: JudgedBrand[];
+  surfaces: Surface[];
+  replay: Replay | null;
+}
+export interface Front {
+  demo: Demo | null;
+  status: Status;
+  shelf: { key: string; name: string }[];
+  surfaces: Surface[];
+  total: number;
+}
+export interface CategoryView {
+  item: CatalogItem;
+  parent: CatalogItem | null;
+  siblings: CatalogItem[];
+  bundle: CategoryBundle;
+  edition: string;
+}
+export interface Sample {
+  text: string;
+  ai: string;
+  question: string;
+  week: string | null;
+  key: string;
+  topic: string;
+}
+export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "shape"; retryAfter: number };
+export type Reply<T> = { ok: true; data: T } | Miss;
+
+const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
+
+export class Shelf extends DurableObject<Env> {
+  private readonly lib: Librarian;
+  private readonly kv: Pick<Store, "get" | "set">;
+  private readonly visits = new Map<string, number[]>();
+  private nudged = 0;
+  /** 브랜드로 묶은 표. 저장본이 바뀔 때만 다시 묶는다. */
+  private readonly groups = new Map<string, { at: number; matrix: Grouped; find: Find }>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const sql = ctx.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, edition TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    const store: Store = {
+      doc: (id) => (sql.exec("SELECT id, edition, at, body FROM docs WHERE id = ?", id).toArray()[0] as Doc | undefined) ?? null,
+      put: (d) => void sql.exec("INSERT OR REPLACE INTO docs (id, edition, at, body) VALUES (?, ?, ?, ?)", d.id, d.edition, d.at, d.body),
+      ids: (p) =>
+        sql
+          .exec("SELECT id FROM docs WHERE id >= ? AND id < ? ORDER BY id", p, `${p}\uffff`)
+          .toArray()
+          .map((r) => String(r["id"])),
+      prune: (t) => sql.exec("DELETE FROM docs WHERE at < ?", t).rowsWritten,
+      get: (k) => {
+        const r = sql.exec("SELECT value FROM kv WHERE key = ?", k).toArray()[0];
+        return r ? JSON.parse(String(r["value"])) : null;
+      },
+      set: (k, v) => void sql.exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", k, JSON.stringify(v)),
+    };
+    this.kv = store;
+    this.lib = new Librarian({
+      store,
+      fetcher: makeFetcher(env.GENRANK_BASE_URL || OFFICIAL, env.GENRANK_API_KEY ?? "", (m) => this.lib.meter(m)),
+      later: (p) => ctx.waitUntil(p.catch(() => {})),
+    });
+  }
+
+  /** 한 사람이 새 호출을 몰아 쓰지 못하게 한다. who는 주소를 그대로 담지 않은 지문이고 메모리에만 있다. */
+  private allowed(who: string, kind: string, max: number): boolean {
+    const t = Date.now(),
+      id = `${kind}:${who}`;
+    const recent = (this.visits.get(id) ?? []).filter((x) => t - x < 3_600_000);
+    if (recent.length >= max) return false;
+    recent.push(t);
+    this.visits.set(id, recent);
+    if (this.visits.size > 5000) this.visits.delete(this.visits.keys().next().value!);
+    return true;
+  }
+
+  private async items(): Promise<Got<Catalog>> {
+    return this.lib.catalog();
+  }
+
+  private group(item: { key: string; name: string }, m: Got<Matrix>): { matrix: Grouped; find: Find } | null {
+    if (!m.ok) return null;
+    const have = this.groups.get(item.key);
+    if (have?.at === m.at) return have;
+    const g = { at: m.at, ...groupMatrix(m.data, item.key, item.name) };
+    this.groups.set(item.key, g);
+    if (this.groups.size > 60) this.groups.delete(this.groups.keys().next().value!);
+    return g;
+  }
+  private peekGroup(item: { key: string; name: string }): { matrix: Grouped; find: Find } | null {
+    const m = this.lib.peek<Matrix>(SPEC.matrix(item.key));
+    return m && this.group(item, m);
+  }
+
+  private warmKeys(items: CatalogItem[]): string[] {
+    const keys = WARM_WORDS.flatMap((w) => {
+      const want = norm(w);
+      const hit = items
+        .filter((c) => c.brands > 0 && norm(c.name).includes(want))
+        .sort((a, b) => b.level - a.level || a.name.length - b.name.length)[0];
+      return hit ? [hit.key] : [];
+    });
+    return [...new Set(keys)];
+  }
+
+  /** 예약 실행이 부른다. 할 일이 남으면 스스로 다시 깨어난다. */
+  async tick(): Promise<Status> {
+    const cat = await this.items();
+    if (cat.ok) {
+      const keys = this.warmKeys(cat.data.items);
+      const more = await this.lib.warm(keys);
+      await this.pickDemo(
+        keys.flatMap((k) => cat.data.items.find((c) => c.key === k) ?? []),
+        !more,
+      );
+      if (more) await this.ctx.storage.setAlarm(Date.now() + 45_000);
+    }
+    return this.lib.status();
+  }
+  override async alarm(): Promise<void> {
+    await this.tick();
+  }
+
+  /**
+   * 첫 화면에서 대조해 보일 답 하나를 정한다. 받아 둔 분야를 모두 견주어 고르고, 다 받고 나면 판이 바뀔 때까지 같은 답을 쓴다.
+   * 다른 AI도 함께 말한 이름이 많고, 매주 다시 물으면 이름이 드나드는 답을 고른다. 거의 말하지 않는 이름이 든 답은 뒤로 미룬다.
+   * 첫 화면에서 어느 회사를 깎아내리는 것처럼 보이지 않게 하려는 것이다.
+   */
+  private async pickDemo(items: CatalogItem[], done: boolean): Promise<void> {
+    const edition = await this.lib.edition(),
+      now = this.kv.get<{ edition: string; done?: boolean }>("demo");
+    if (now?.edition === edition && now.done) return;
+    let best: { score: number; key: string; slug: string; id: string } | null = null;
+    for (const item of items) {
+      const qs = this.lib.peek<Questions>(SPEC.questions(item.key)),
+        g = this.peekGroup(item),
+        first = qs?.ok ? qs.data.list[0] : undefined;
+      const got = first && this.lib.peek<Answers>(SPEC.answers(first.slug)),
+        again = first && this.lib.peek<Replay>(SPEC.replay(first.slug));
+      if (!g || !got?.ok) continue;
+      const m = g.matrix,
+        replay = again?.ok ? groupReplay(again.data, g.find) : null;
+      const asked = groupAnswers(got.data, g.find);
+      for (const x of asked.answers) {
+        // 되물을 수 있는 대화형 AI의 답만 쓴다.
+        const mine = m.surfaces.findIndex((s) => s.id === x.id);
+        if (mine < 0 || !/gpt|gemini|claude/i.test(x.ai)) continue;
+        const vs = x.names.flatMap((n) => {
+          const b = m.brands.find((y) => y.ref === n.ref);
+          return b ? [judgeOn(b, m.surfaces, m.asked, mine, asked).j.verdict] : [];
+        });
+        if (vs.length < 2) continue;
+        const agree = vs.filter((v) => v === "agree").length,
+          few = vs.filter((v) => !["agree", "light", "split"].includes(v)).length;
+        const one = replay?.by[x.id],
+          weeks = one ? one.asked.flatMap((y, i) => (y ? [i] : [])) : [],
+          seen = one ? Object.values(one.order).filter((o) => o.some((v) => v !== null)) : [];
+        const kept = seen.filter((o) => weeks.every((w) => o[w] !== null)).length,
+          start = seen.filter((o) => weeks.length && o[weeks[0]!] !== null).length;
+        const score =
+          Math.min(agree, 5) * 2 -
+          few * 5 +
+          (agree < vs.length ? 1 : 0) +
+          (weeks.length >= 3 ? Math.min(seen.length, 8) + Math.min(start - kept, 3) * 2 + (kept ? 1 : 0) : 0);
+        if (!best || score > best.score) best = { score, key: item.key, slug: got.data.slug, id: x.id };
+      }
+    }
+    if (best) this.kv.set("demo", { edition, done, key: best.key, slug: best.slug, id: best.id });
+  }
+
+  private demo(
+    items: CatalogItem[],
+  ): { answers: Answers; answer: Answers["answers"][number]; matrix: Grouped; item: CatalogItem; replay: Replay | null } | null {
+    const d = this.kv.get<{ key: string; slug: string; id: string }>("demo"),
+      item = d && items.find((c) => c.key === d.key);
+    const got = d && this.lib.peek<Answers>(SPEC.answers(d.slug)),
+      g = item && this.peekGroup(item);
+    if (!d || !item || !got?.ok || !g) return null;
+    const answers = groupAnswers(got.data, g.find),
+      answer = answers.answers.find((a) => a.id === d.id);
+    const replay = this.lib.peek<Replay>(SPEC.replay(d.slug));
+    return answer ? { answers, answer, matrix: g.matrix, item, replay: replay?.ok ? groupReplay(replay.data, g.find) : null } : null;
+  }
+
+  async status(): Promise<Status> {
+    return this.lib.status();
+  }
+
+  async front(): Promise<Front> {
+    const cat = await this.items();
+    const names = new Map(cat.ok ? cat.data.items.map((c) => [c.key, c.name]) : []);
+    const have = new Set(this.lib.shelf());
+    const order = cat.ok ? [...this.warmKeys(cat.data.items), ...have] : [];
+    const shelf = [...new Set(order)].flatMap((key) => (have.has(key) && names.has(key) ? [{ key, name: names.get(key)! }] : []));
+    const first = shelf[0] ? this.lib.peek<Matrix>(SPEC.matrix(shelf[0].key)) : null;
+    const d = cat.ok ? this.demo(cat.data.items) : null;
+    // 배포 직후처럼 첫 화면이 비어 있으면 예약 실행을 기다리지 않는다. 1분에 한 번만.
+    if (cat.ok && (!shelf.length || !d) && Date.now() - this.nudged > 60_000) {
+      this.nudged = Date.now();
+      this.ctx.waitUntil(
+        this.tick().then(
+          () => {},
+          () => {},
+        ),
+      );
+    }
+    let demo: Demo | null = null;
+    if (d) {
+      const at = d.matrix.surfaces.findIndex((s) => s.id === d.answer.id);
+      const rows = d.answer.names
+        .flatMap((n) => {
+          const b = d.matrix.brands.find((x) => x.ref === n.ref);
+          return b ? [{ ...b, ...judgeOn(b, d.matrix.surfaces, d.matrix.asked, at < 0 ? null : at, d.answers) }] : [];
+        })
+        .slice(0, 6);
+      demo = {
+        key: d.item.key,
+        slug: d.answers.slug,
+        topic: d.item.name,
+        ai: d.answer.ai,
+        surface: at,
+        asked: d.matrix.asked,
+        question: d.answers.question,
+        rows,
+        surfaces: d.matrix.surfaces,
+        replay: d.replay,
+      };
+    }
+    return { demo, status: this.lib.status(), shelf, surfaces: first?.ok ? first.data.surfaces : [], total: names.size };
+  }
+
+  async list(): Promise<Reply<CatalogItem[]>> {
+    const cat = await this.items();
+    return cat.ok ? { ok: true, data: cat.data.items } : cat;
+  }
+
+  async index(): Promise<Reply<TopicIndex>> {
+    const cat = await this.items();
+    if (!cat.ok) return cat;
+    // 분야 목록에는 상위 세 이름만 있다. 이미 받아 둔 분야는 그 분야의 이름을 모두 지문에 넣어 더 잘 알아내게 한다.
+    const items = cat.data.items
+      .filter((c) => c.brands > 0)
+      .map((c) => {
+        const g = this.peekGroup(c);
+        return g ? { ...c, leaders: [...new Set([...c.leaders, ...g.matrix.brands.flatMap((b) => b.names)])] } : c;
+      });
+    return { ok: true, data: buildIndex(cat.edition, items) };
+  }
+
+  async category(key: string, who: string, question: string | null = null): Promise<Reply<CategoryView>> {
+    const cat = await this.items();
+    if (!cat.ok) return cat;
+    const item = cat.data.items.find((c) => c.key === key);
+    if (!item) return no("missing");
+    if (!this.lib.peek(SPEC.matrix(key)) && !this.allowed(who, "cold", COLD_PER_HOUR)) return no("limit", 600);
+    let bundle = await this.lib.category(key);
+    if (question && question !== bundle.replay?.slug && bundle.questions?.list.some((q) => q.slug === question)) {
+      // 고른 질문이 있으면 그 질문의 주별 기록과 답 원문으로 바꾼다.
+      const [replay, answers] = [await this.replay(question, who), await this.asked(question, who)];
+      bundle = { ...bundle, replay, answers: answers ?? bundle.answers };
+    }
+    const g = this.group(item, bundle.matrix);
+    if (g && bundle.matrix.ok)
+      bundle = {
+        ...bundle,
+        matrix: { ...bundle.matrix, data: g.matrix },
+        history: bundle.history && groupHistory(bundle.history, g.matrix),
+        flow: bundle.flow && groupFlow(bundle.flow, g.matrix),
+        replay: bundle.replay && groupReplay(bundle.replay, g.find),
+        answers: bundle.answers && groupAnswers(bundle.answers, g.find),
+      };
+    const find = (k: string | null) => cat.data.items.find((c) => c.key === k) ?? null;
+    const siblings = cat.data.items
+      .filter((c) => c.brands > 0 && c.key !== key && (c.parent === key || (item.parent !== null && c.parent === item.parent)))
+      .slice(0, 12);
+    return {
+      ok: true,
+      data: { item, parent: find(item.parent), siblings, bundle, edition: bundle.matrix.ok ? bundle.matrix.edition : cat.edition },
+    };
+  }
+
+  /** 붙여 넣은 글과 맞춰 볼 이름표. matrix 한 번만 부르고, 질문 목록은 받아 둔 것이 있거나 ask일 때만 붙인다. 차례에서 순위가 드러나지 않게 가나다순으로 주고, 같은 브랜드의 첫 이름이 화면에 쓰는 이름이다. */
+  async names(
+    key: string,
+    who: string,
+    ask = false,
+  ): Promise<Reply<{ key: string; name: string; brands: [string, string][]; questions: { slug: string; text: string }[] }>> {
+    const cat = await this.items();
+    if (!cat.ok) return cat;
+    const item = cat.data.items.find((c) => c.key === key);
+    if (!item) return no("missing");
+    if (!this.lib.peek(SPEC.matrix(key)) && !this.allowed(who, "cold", COLD_PER_HOUR)) return no("limit", 600);
+    const m = await this.lib.read(SPEC.matrix(key));
+    if (!m.ok) return m;
+    const brands = [...this.group(item, m)!.matrix.brands].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    const qs = ask ? await this.lib.read(SPEC.questions(key)) : this.lib.peek<Questions>(SPEC.questions(key));
+    return {
+      ok: true,
+      data: {
+        key,
+        name: item.name,
+        questions: qs?.ok ? qs.data.list : [],
+        brands: brands.flatMap((b) => b.names.map((n): [string, string] => [b.ref, n])),
+      },
+    };
+  }
+
+  private async asked(slug: string, who: string): Promise<Answers | null> {
+    if (!this.lib.peek(SPEC.answers(slug)) && !this.allowed(who, "cold", COLD_PER_HOUR)) return null;
+    const got = await this.lib.answers(slug);
+    return got.ok ? got.data : null;
+  }
+  /** 고른 질문의 주별 기록. 분야 묶음에는 첫 질문 것만 들어 있다. */
+  private async replay(slug: string, who: string): Promise<Replay | null> {
+    if (!this.lib.peek(SPEC.replay(slug)) && !this.allowed(who, "cold", COLD_PER_HOUR)) return null;
+    const got = await this.lib.read(SPEC.replay(slug));
+    return got.ok ? got.data : null;
+  }
+
+  /** 그 분야의 질문 목록에 있는 질문만 연다. 아무 주소로나 호출 횟수를 쓰게 하지 않으려는 것이다. */
+  async answers(
+    key: string,
+    slug: string,
+    who: string,
+  ): Promise<Reply<{ item: CatalogItem; answers: Answers; old: boolean; matrix: Matrix | null }>> {
+    const view = await this.category(key, who);
+    if (!view.ok) return view;
+    if (!view.data.bundle.questions?.list.some((q) => q.slug === slug)) return no("missing");
+    if (!this.lib.peek(SPEC.answers(slug)) && !this.allowed(who, "cold", COLD_PER_HOUR)) return no("limit", 600);
+    const got = await this.lib.answers(slug);
+    if (!got.ok) return got;
+    const m = view.data.bundle.matrix;
+    return { ok: true, data: { item: view.data.item, answers: got.data, old: got.old, matrix: m.ok ? m.data : null } };
+  }
+
+  /** 붙여 넣을 답이 없는 사람을 위한 보기. GenRank가 실제로 받아 둔 AI 답 하나를 쓴다. */
+  async sample(): Promise<Reply<Sample>> {
+    const cat = await this.items(),
+      d = cat.ok ? this.demo(cat.data.items) : null;
+    if (!d) return no("missing");
+    return {
+      ok: true,
+      data: {
+        text: d.answer.text,
+        ai: d.answer.ai,
+        question: d.answers.question,
+        week: d.answers.week,
+        key: d.item.key,
+        topic: d.item.name,
+      },
+    };
+  }
+
+  /** 분야 이름에 없는 말로 분야를 찾는다. 같은 말은 한 주에 한 번만 GenRank에 묻는다. */
+  async topics(q: string, who: string): Promise<Reply<Topics>> {
+    const word = q.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+    if (word.length < 2 || word.length > 40) return no("missing");
+    // 받아 둔 질문에 그 말이 있으면 부르지 않는다. 띄어쓰기가 달라도('무선이어폰') 찾는다.
+    const cat = await this.items(),
+      want = norm(word);
+    const near = cat.ok
+      ? this.lib
+          .shelf()
+          .flatMap((key) => {
+            const item = cat.data.items.find((c) => c.key === key),
+              qs = this.lib.peek<Questions>(SPEC.questions(key));
+            const n = item && qs?.ok ? qs.data.list.filter((x) => norm(x.text).includes(want)).length : 0;
+            return n ? [{ key, name: item!.name, n }] : [];
+          })
+          .sort((a, b) => b.n - a.n)
+      : [];
+    if (near.length) return { ok: true, data: { hits: near.slice(0, 8).map(({ key, name }) => ({ key, name })) } };
+    const spec = SPEC.topics(word);
+    if (!this.lib.peek(spec) && !this.allowed(who, "lookup", LOOKUP_PER_HOUR)) return no("limit", 600);
+    const got = await this.lib.read(spec);
+    return got.ok ? { ok: true, data: got.data } : got;
+  }
+
+  async lookup(q: string, who: string): Promise<Reply<Lookup>> {
+    const word = q.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+    if (word.length < 2 || word.length > 30) return no("missing");
+    const spec = SPEC.lookup(word);
+    if (!this.lib.peek(spec) && !this.allowed(who, "lookup", LOOKUP_PER_HOUR)) return no("limit", 600);
+    const got = await this.lib.read(spec);
+    return got.ok ? { ok: true, data: got.data } : got;
+  }
+}

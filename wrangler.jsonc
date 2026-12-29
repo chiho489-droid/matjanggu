@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "matjanggu",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "html_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "SHELF", "class_name": "Shelf" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shelf"] }],
+  // 한 시간에 한 번 깨어나 새 주의 자료가 나왔는지 본다. 실제로 GenRank에 묻는 때는 librarian.ts가 정한다.
+  "triggers": { "crons": ["17 * * * *"] },
+  "observability": { "enabled": true }
+}

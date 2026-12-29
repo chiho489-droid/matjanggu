@@ -1,0 +1,551 @@
+// 실제 브라우저로 처음부터 끝까지 써 본다. 모의 GenRank와 앱을 스스로 띄우고, 끝나면 모두 끈다.
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+
+const require = createRequire(import.meta.url);
+const axe = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
+process.env.MOCK_MINUTE = "600"; // 시험은 1분 안에 여러 분야를 연다. 한도 지키기는 librarian.test.ts가 본다.
+const { server } = await import("../tools/mock-genrank.mjs");
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const mock = `http://127.0.0.1:${server.address().port}`;
+const set = (q) => fetch(`${mock}/__set?${q}`).then((r) => r.text());
+const hits = (reset = false) => fetch(`${mock}/__hits${reset ? "?reset" : ""}`).then((r) => r.json());
+
+/** 다른 프로그램이 쓰지 않는 포트 */
+const free = () =>
+  new Promise((r) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => r(port));
+    });
+  });
+const PORT = await free(),
+  INSPECT = await free(),
+  APP = `http://127.0.0.1:${PORT}`;
+const state = await mkdtemp(join(tmpdir(), "matjanggu-"));
+const wrangler = spawn(
+  process.execPath,
+  [
+    require.resolve("wrangler/package.json").replace("package.json", "bin/wrangler.js"),
+    "dev",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    String(PORT),
+    "--inspector-port",
+    String(INSPECT),
+    "--persist-to",
+    state,
+    "--var",
+    `GENRANK_BASE_URL:${mock}/api/v2`,
+    "--var",
+    "GENRANK_API_KEY:grk_mock",
+    "--show-interactive-dev-session=false",
+  ],
+  { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" } },
+);
+let log = "";
+wrangler.stdout.on("data", (d) => (log += d));
+wrangler.stderr.on("data", (d) => (log += d));
+const until = async (what, fn, ms = 30000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch {
+      /* 아직 */
+    }
+    if (Date.now() > end) throw new Error(`기다리다 끝남: ${what}\n${log.slice(-800)}`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+};
+
+let pass = 0;
+const failed = [];
+const ok = (cond, name, more = "") => {
+  if (cond) pass++;
+  else {
+    failed.push(name);
+    console.log(`  실패: ${name} ${more}`);
+  }
+};
+const part = async (name, fn) => {
+  const t = Date.now();
+  try {
+    await fn();
+  } catch (e) {
+    failed.push(name);
+    console.log(`  실패: ${name}: ${e.message.split("\n").slice(0, 4).join(" ")}`);
+  }
+  console.log(`${name} (${((Date.now() - t) / 1000).toFixed(1)}초)`);
+};
+
+const PASTE =
+  "정수기 고르는 기준부터 볼게요.\n\n### 1. 달토끼정수\n- 장점: 조용합니다\n\n### 2. 또르르\n- 장점: 작습니다\n\n### 3. 수달정수기\n- 장점: 쌉니다\n\n### 4. 없는샘물\n- 장점: 새로 나왔습니다\n\n### 결론\n달토끼정수가 무난합니다. 비밀번호 hunter2 는 적지 마세요.";
+let browser;
+try {
+  await set("fail=503");
+  await until("앱 시작", async () => (await fetch(`${APP}/style.css`)).ok, 60000);
+
+  await part("1. 첫 자료도 없는데 GenRank가 멈춘 때", async () => {
+    const r = await fetch(`${APP}/`),
+      t = await r.text();
+    ok(r.status === 200, "첫 화면은 그래도 열린다", r.status);
+    ok(/지금 답하지 않아요/.test(t), "까닭을 말한다");
+    ok((await fetch(`${APP}/c/products-home-water`)).status === 503, "분야는 503");
+    ok((await (await fetch(`${APP}/healthz`)).json()).ok === false, "상태 주소가 고장을 알린다");
+    const n = (await hits(true)).length;
+    await Promise.all(Array.from({ length: 10 }, () => fetch(`${APP}/c/products-home-water`)));
+    ok((await hits()).length <= 1, "멈춘 동안 계속 두드리지 않는다", `${n} → ${(await hits()).length}`);
+  });
+  await set("fail=off");
+  await until(
+    "미리 받기",
+    async () => {
+      const s = await (await fetch(`${APP}/healthz`)).json();
+      if (!s.categories) await fetch(`${APP}/`);
+      return s.categories >= 4;
+    },
+    25000,
+  );
+
+  browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? "chrome", headless: true });
+  const errors = [];
+  const watch = (p) => {
+    p.on("pageerror", (e) => errors.push(`${p.url()} ${e.message}`));
+    p.on(
+      "console",
+      (m) => m.type() === "error" && !/503|502|404|ERR_INTERNET|Failed to load/.test(m.text()) && errors.push(`${p.url()} ${m.text()}`),
+    );
+    return p;
+  };
+  const open = async (width, height, more = {}) =>
+    browser
+      .newContext({ viewport: { width, height }, serviceWorkers: "block", locale: "ko-KR", ...more })
+      .then((c) => (c.setDefaultTimeout(10000), c));
+
+  const phone = part("2. 붙여 넣고 대조하기(휴대폰)", async () => {
+    const ctx = await open(390, 844, { hasTouch: true, isMobile: true });
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: APP });
+    const p = watch(await ctx.newPage()),
+      sent = [];
+    p.on("request", (r) => sent.push(r.url() + (r.postData() ?? "")));
+    const on = () =>
+      p
+        .locator("#read li")
+        .evaluateAll((xs) => xs.filter((x) => x.querySelector("input").checked).map((x) => x.querySelector("b").textContent));
+    const read = async (text, o = {}) => {
+      await p.goto(`${APP}/?again=1`);
+      await p.fill("#answer", text);
+      if (o.ai) await p.selectOption("#ai", o.ai);
+      if (o.topic) await p.fill("#topic", o.topic);
+      await p.click("#tool button[type=submit]");
+    };
+    const go = async () => {
+      await p.locator("#read .go").click();
+      await p.waitForURL(/\/r\?/);
+    };
+    await p.goto(APP);
+    ok((await p.locator("#answer").isVisible()) && (await p.locator("#answer").boundingBox()).y < 600, "붙여 넣는 칸이 첫 화면에 보인다");
+    await p.click("#tool button[type=submit]");
+    ok(/먼저 붙여 넣어/.test(await p.locator("#say").textContent()), "빈 칸이면 할 일을 말한다");
+    await read("오늘 점심 뭐 먹지");
+    await p.waitForFunction(() => /알아내지 못했어요/.test(document.getElementById("say").textContent));
+    ok(await p.evaluate(() => document.activeElement.id === "topic"), "분야를 못 찾으면 분야 칸으로 간다");
+    await read("회의 준비: 커피는 각자 가져오기로 했습니다.");
+    await p.locator("#choices button").first().waitFor();
+    ok(/골라 주시거나/.test(await p.locator("#say").textContent()), "아는 이름이 없으면 결과를 지어내지 않고 분야를 묻는다");
+
+    await read(PASTE, { ai: "chatgpt" });
+    await p.locator("#read").waitFor();
+    ok(
+      JSON.stringify(await on()) === JSON.stringify(["달토끼정수", "또르르", "수달정수기", "없는샘물"]),
+      "읽은 이름을 결과 전에 확인받는다",
+      JSON.stringify(await on()),
+    );
+    ok((await p.locator("#read-q option").count()) === 4, "무엇을 물은 답인지 고를 수 있다");
+    await p.selectOption("#read-q", { label: "가성비 좋은 정수기 알려 줘" });
+    await go();
+    ok(
+      /&q=products-home-water-cheap/.test(p.url()) &&
+        /“가성비 좋은 정수기 알려 줘”에 AI들이/.test(await p.locator("#names .lead").innerText()),
+      "고른 질문의 답 원문으로 견준다",
+      await p.locator("#names .lead").innerText(),
+    );
+    ok(
+      /“가성비 좋은 정수기 알려 줘”를 4주 동안 물어 받은 답만 셌어요/.test(await p.locator(".line figcaption").innerText()),
+      "고른 질문의 기록으로 판정했다고 밝힌다",
+      await p.locator(".line figcaption").innerText(),
+    );
+    ok(
+      /다른 질문까지 3가지를 합치면 다른 AI \d곳 중 \d곳, 답 \d+개 중/.test(await p.locator(".one").first().innerText()),
+      "분야 전체의 기록도 함께 나온다",
+      await p.locator(".one").first().innerText(),
+    );
+    ok(
+      /이름 4개 가운데 1개에 다른 AI도 맞장구쳐요/.test(await p.locator("h1").textContent()),
+      "제목이 못 찾은 이름까지 세어 말한다",
+      await p.locator("h1").textContent(),
+    );
+    ok(
+      /수달정수기, 없는샘물/.test(await p.locator("#check").innerText()),
+      "근거를 물어볼 이름을 맨 위에서 짚는다",
+      await p.locator("#check").innerText(),
+    );
+    ok(
+      /5곳 가운데 4곳 이상/.test(await p.locator(".line figcaption").innerText()) &&
+        /회사로는 3곳/.test(await p.locator(".line figcaption").innerText()),
+      "판정 기준과 회사 수가 결과 첫 화면에 있다",
+      await p.locator(".line figcaption").innerText(),
+    );
+    ok((await p.locator(".quotes q").count()) >= 2, "AI들이 그 이름을 두고 한 말이 원문으로 나온다");
+    ok(
+      /말이 갈린 이름: 또르르/.test(await p.locator(".todo").innerText()),
+      "말이 갈린 이름도 요약에 있다",
+      await p.locator(".todo").innerText(),
+    );
+    ok(/[&?]u=1/.test(p.url()) && !/없는샘/.test(decodeURIComponent(new URL(p.url()).search)), "주소의 물음표 뒤에는 수만 있다");
+    ok(!sent.some((u) => /hunter2|%EC%97%86%EB%8A%94%EC%83%98|없는샘/.test(u)), "붙여 넣은 글과 상위 이름에 없는 이름은 전송되지 않는다");
+    const q = await p.inputValue("#reask");
+    ok(
+      /없는샘물/.test(q) && /수달정수기/.test(q) && /또르르/.test(q) && /최종 추천:/.test(q) && !/누리워터/.test(q),
+      "되물을 말에 결과가 들어가고, 빠진 이름은 처음에 알려 주지 않는다",
+      q,
+    );
+    await p.check("#tell");
+    ok(/누리워터/.test(await p.inputValue("#reask")), "빠진 이름을 알려 주고 물을 수도 있다");
+    await p.locator(".verdict [data-copy]").click();
+    ok((await p.evaluate(() => navigator.clipboard.readText())).startsWith("방금 '정수기'"), "되물을 말이 복사된다");
+    ok((await p.locator("#replay td .hit").count()) > 5, "매주 다시 물은 기록이 나온다");
+    await p.getByRole("button", { name: "다르게 적힌 이름인지 찾아보기" }).click();
+    await p.waitForFunction(() => /GenRank 기록 어디에도 없었어요/.test(document.getElementById("unknown").innerText));
+
+    // 되물은 답: 알려 준 이름은 세지 않고, 근거를 못 대 뺀 이름은 빠진 이름으로
+    await p.fill("#next", "없는샘물과 또르르는 근거를 찾지 못해 빼겠습니다.\n1. 달토끼정수\n2. 누리워터\n3. 새벽물");
+    await p.locator("#again button[type=submit]").click();
+    await p.locator("#again-read .go").click();
+    await p.waitForURL(/&p=/);
+    const diff = (await p.locator(".diff").innerText()).replace(/\s+/g, " ");
+    ok(
+      /남은 이름 달토끼정수 빠진 이름 또르르, 수달정수기, 없는샘물 .*새로 말한 이름 새벽물 내가 알려 준 이름 누리워터/.test(diff),
+      "되물은 답과 앞뒤를 견준다",
+      diff,
+    );
+    const fresh = await ctx.newPage();
+    await fresh.goto(
+      `${APP}/r?c=products-home-water&ai=chatgpt&b=${encodeURIComponent("달토끼정수")}&u=1&p=${encodeURIComponent("달토끼정수")}#x=${encodeURIComponent("처음샘물")}`,
+    );
+    ok(
+      /새로 말한 이름 처음샘물/.test((await fresh.locator(".diff").innerText()).replace(/\s+/g, " ")),
+      "새로 말한 이름이 상위 이름에 없어도 빠뜨리지 않는다",
+    );
+    await fresh.close();
+    ok(
+      /이름 1개가 남고 3개가 빠졌어요/.test(await p.locator("h1").textContent()),
+      "되물은 뒤에는 달라진 점이 제목이다",
+      await p.locator("h1").textContent(),
+    );
+    const quiet = await (
+      await fetch(
+        `${APP}/r?c=products-home-water&ai=chatgpt&b=${["달토끼정수", "누리워터"].map(encodeURIComponent)}&p=${encodeURIComponent("달토끼정수")}`,
+      )
+    ).text();
+    ok(!/내가 알려 준 이름/.test(quiet) && /스스로 새로 말한 이름/.test(quiet), "알려 주지 않았으면 스스로 말한 이름으로 센다");
+    ok(
+      !sent.some((u) => /없는샘|%EC%97%86%EB%8A%94%EC%83%98(?!.*find\.json)/.test(u.split("find.json")[0])),
+      "앞 답의 이름도 서버로 보내지 않는다",
+    );
+
+    await read("로봇청소기 추천\n1. 먼지여우 X5\n2. 로비두 S\n3. 모피 M1\n방 구석이 많은 집이라면 먼지여우가 낫습니다.");
+    await p.locator("#read").waitFor();
+    const list = (await p.locator("#read").innerText()).replace(/\s+/g, " ");
+    ok(
+      /로비두 S 기록의 ‘Robidu’ 이름으로 봤어요/.test(list) && /구석이 설명 속에 나온 이름/.test(list),
+      "표기가 다른 이름을 잇고, 설명 속에 나온 이름은 그렇다고 알린다",
+      list,
+    );
+    await p.locator("#read li", { hasText: "구석이" }).locator("input").uncheck();
+    await p.locator("#read li", { hasText: "모피" }).getByRole("button", { name: "다른 이름이에요" }).click();
+    ok(
+      /모피 M1 ?상위 이름에 없음/.test((await p.locator("#read li", { hasText: "모피" }).innerText()).replace(/\s+/g, " ")),
+      "같은 이름이 아니라고 고칠 수 있다",
+    );
+    await p.fill("#read-add", "쓱쓱이");
+    await p.keyboard.press("Enter");
+    ok((await on()).includes("쓱쓱이"), "빠진 이름을 넣는다");
+    await go();
+    ok((await p.locator("#lineup li").count()) === 4, "고친 대로 대조한다", String(await p.locator("#lineup li").count()));
+    await p.locator(".folds summary", { hasText: "이야기가 아닌가요" }).click();
+    await p.fill("#swap-q", "공기청정기");
+    await p.click("#swap button");
+    await p.waitForURL(/c=products-home-air/);
+    ok(true, "분야를 바꿔 다시 대조한다");
+
+    await read("정수기 추천: 1. 달토끼정수 2. 가온샘", { topic: "정수기 추천" });
+    await p.locator("#read").waitFor();
+    await go();
+    ok(/c=products-home-water/.test(p.url()), "'정수기 추천'이라고 적어도 분야를 찾는다");
+    await read("1. 해그늘 2. 볕가림 3. 하얀모래", { topic: "선크림" });
+    await p.locator("#read").waitFor();
+    ok(
+      /선케어 및 자외선 차단제/.test(await p.locator("#read h2").textContent()),
+      "분야 이름에 없는 말('선크림')로도 분야를 찾는다",
+      await p.locator("#read h2").textContent(),
+    );
+    await p.goto(APP);
+    ok((await p.locator("#past a").count()) >= 2, "지난번 대조가 첫 화면에 남는다");
+    await p.getByRole("button", { name: "목록 지우기" }).click();
+    ok(await p.locator("#history").isHidden(), "목록을 지울 수 있다");
+    await ctx.close();
+  });
+
+  const desk = part("3. 붙여 넣을 답이 없는 사람(PC, 자판만)", async () => {
+    const ctx = await open(1280, 900),
+      p = watch(await ctx.newPage());
+    await p.goto(APP);
+    const stay = () => p.locator("#lots .stay").count(),
+      first = await stay();
+    for (let i = 0; i < 7; i++) {
+      await p.focus("#draw-go");
+      await p.keyboard.press("Enter");
+    }
+    ok(
+      (await stay()) < first && /내내 나온 이름은/.test(await p.locator("#draw-say").textContent()),
+      "다시 물어볼수록 내내 남은 이름이 줄어든다",
+      `${first} → ${await stay()}`,
+    );
+    ok(
+      (await p.locator(".mini .tag-alone, .mini .tag-rare").count()) === 0 && (await p.locator(".mini .tag-agree").count()) > 0,
+      "첫 화면 예시는 함께 말하는 이름이 중심이다",
+    );
+    await p.getByRole("link", { name: "예시 결과 보기" }).focus();
+    await p.keyboard.press("Enter");
+    await p.waitForURL(/\/r\?/);
+    ok(/맞장구/.test(await p.locator("h1").textContent()), "한 번 눌러 예시 결과까지 간다");
+    await p.goto(APP);
+    await p.focus("#sample");
+    await p.keyboard.press("Enter");
+    await p.waitForFunction(() => document.getElementById("answer").value.length > 50);
+    await p.keyboard.press("Enter");
+    await p.locator("#read").waitFor();
+    await p.locator("#read .go").focus();
+    await p.keyboard.press("Enter");
+    await p.waitForURL(/\/r\?/);
+    ok(true, "예시 답을 칸에 넣고 자판만으로 끝까지 간다");
+    await p.goto(APP);
+    await p.fill("#q", "커피");
+    await p.keyboard.press("Enter");
+    await p.getByRole("link", { name: "커피 프랜차이즈" }).click();
+    await p.locator(".picker").getByText("Claude").click();
+    await p.waitForURL(/ai=claude/);
+    ok(/Claude만 쓰면 놓치는 이름/.test(await p.locator("#mine").innerText()), "한 AI만 쓸 때 놓치는 이름");
+    await p.locator(".qs a").first().click();
+    await p.locator(".answers summary").first().click();
+    ok((await p.locator(".raw mark").count()) > 0, "답 원문에서 이름이 도드라진다");
+    await ctx.close();
+  });
+
+  await Promise.all([phone, desk]);
+
+  const PAGES = [
+    "/",
+    "/c",
+    "/c?q=%EA%B0%80%EC%A0%84",
+    "/c/products-home-water?ai=claude",
+    "/c/home",
+    "/c/products-home-water/q/products-home-water-best",
+    `/r?c=products-home-water&ai=chatgpt&b=${["달토끼정수", "또르르", "수달정수기"].map(encodeURIComponent)}#x=${encodeURIComponent("없는샘물")}`,
+    "/r?c=products-home-water&b=",
+    "/about",
+    "/nowhere",
+  ];
+  await part("4. 접근성과 화면 넘침", async () => {
+    await Promise.all(
+      [390, 1280].map(async (width) => {
+        const ctx = await open(width, 844, { bypassCSP: true, reducedMotion: "reduce" }),
+          p = watch(await ctx.newPage());
+        for (const path of PAGES) {
+          await p.goto(APP + path);
+          await p.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+          const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          ok(wide <= 0, `${width}px ${path} 옆으로 넘치지 않는다`, wide);
+          await p.addScriptTag({ content: axe });
+          const v = await p.evaluate(() =>
+            axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] }).then((r) =>
+              r.violations.map(
+                (x) =>
+                  `${x.id}(${x.impact}) ${x.nodes
+                    .slice(0, 2)
+                    .map((n) => n.target)
+                    .join(" ")}`,
+              ),
+            ),
+          );
+          ok(!v.length, `${width}px ${path} 접근성`, v.join(" | "));
+          ok(/출처: ?GenRank\.com/.test((await p.locator("body").innerText()).replace(/\s+/g, " ")), `${path} 출처 표기`);
+          ok((await p.locator(".mock").count()) === 1, `${path} 예시 자료 표시`);
+        }
+        await ctx.close();
+      }),
+    );
+  });
+
+  await part("5. 오프라인과 공유로 받기", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }),
+      p = await ctx.newPage();
+    await p.goto(APP);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.waitForFunction(() => navigator.serviceWorker.controller);
+    await p.goto(`${APP}/c/products-home-water`);
+    await p.waitForTimeout(300);
+    await p.goto(APP);
+    await p.fill("#answer", PASTE);
+    await p.click("#tool button[type=submit]");
+    await p.locator("#read .go").click();
+    await p.waitForURL(/\/r\?/);
+    await p.waitForTimeout(300);
+    const [req] = await Promise.all([
+      p.waitForNavigation({ url: /shared=1/ }),
+      p.evaluate(() => {
+        const f = document.createElement("form");
+        f.method = "post";
+        f.action = "/share";
+        f.enctype = "multipart/form-data";
+        const i = document.createElement("textarea");
+        i.name = "text";
+        i.value = "공유한 정수기 답: 첫샘";
+        f.append(i);
+        document.body.append(f);
+        f.submit();
+      }),
+    ]);
+    void req;
+    await p.waitForFunction(() => document.getElementById("answer").value.includes("첫샘"));
+    ok(true, "공유한 글이 서버를 거치지 않고 칸에 들어온다");
+    await ctx.setOffline(true);
+    await p.goto(`${APP}/c/products-home-water`);
+    ok(/정수기/.test(await p.locator("h1").textContent()), "본 분야는 오프라인에서도 열린다");
+    await p.goto(`${APP}/c/products-beauty-sun`);
+    ok(/연결이 없어요/.test(await p.locator("h1").textContent()), "처음 보는 화면은 까닭을 말한다");
+    await ctx.close();
+    ok(
+      (await fetch(`${APP}/share`, { method: "POST", body: new FormData(), redirect: "manual" })).headers.get("location") ===
+        "/?shared=0#tool",
+      "준비 전의 공유는 글을 버리고 첫 화면으로 보낸다",
+    );
+  });
+
+  await part("6. 받아 둔 뒤에 GenRank가 고장 난 때", async () => {
+    for (const f of ["503", "429", "shape"]) {
+      await set(`fail=${f}`);
+      const r = await fetch(`${APP}/c/products-home-water`);
+      ok(r.status === 200 && /달토끼정수/.test(await r.text()), `${f}: 받아 둔 분야는 그대로 열린다`, r.status);
+    }
+    await set("fail=shape");
+    await new Promise((r) => setTimeout(r, 5200));
+    const r = await fetch(`${APP}/c/edu`);
+    ok(r.status === 502 && /읽지 못했어요/.test(await r.text()), "형식이 바뀌면 숫자를 지어내지 않고 멈춘다", r.status);
+    await set("fail=off");
+  });
+
+  await part("7. 보안과 잘못된 주소", async () => {
+    const r = await fetch(`${APP}/c?q=${encodeURIComponent('"><script>alert(1)</script>')}`),
+      t = await r.text();
+    ok(!t.includes("<script>alert"), "검색어가 코드로 들어가지 않는다");
+    ok(/script-src 'self'/.test(r.headers.get("content-security-policy") ?? ""), "스크립트 출처 제한");
+    ok((await fetch(`${APP}/c/${"x".repeat(200)}`)).status === 404, "이상한 주소는 404");
+    await hits(true);
+    ok(
+      /선크림’ 질문이 들어 있는 분야 1개/.test(await (await fetch(`${APP}/c?q=${encodeURIComponent("선크림")}`)).text()),
+      "분야 찾기도 묻는 말로 찾는다",
+    );
+    ok(
+      (await fetch(`${APP}/c/no-such`)).status === 404 && (await fetch(`${APP}/c/products-home-water/q/no-such`)).status === 404,
+      "없는 분야와 질문은 404",
+    );
+    ok((await fetch(`${APP}/c/products-home-water/q/%E0%A4%A`)).status === 404, "깨진 주소도 404");
+    ok((await hits()).length === 0, "없는 주소로는 호출 횟수를 쓰지 않는다");
+    await fetch(`${APP}/api/c/edu.json`);
+    ok((await hits()).filter((h) => h.includes("/edu/")).length <= 1, "이름표만 필요할 때는 한 번만 부른다", JSON.stringify(await hits()));
+    ok(
+      /다른 AI/.test(
+        await (
+          await fetch(`${APP}/r?c=products-home-water&u=2&b=${encodeURIComponent("달토끼정수")}`)
+        )
+          .text()
+          .then((t) => (/이름 3개 가운데 1개에/.test(t) ? t : "")),
+      ),
+      "공유받은 주소도 못 찾은 이름의 수를 말한다",
+    );
+    ok((await fetch(`${APP}/`, { method: "POST" })).status === 405, "다른 방식의 요청은 거절");
+    const all = await (await fetch(`${APP}/api/index.json`)).text();
+    ok(!all.includes("달토끼정수"), "분야 목록에 순위 이름이 드러나지 않는다");
+    for (const f of ["home.js", "result.js", "base.js", "sw.js"])
+      ok(!/grk_|GENRANK_API_KEY/.test(await (await fetch(`${APP}/${f}`)).text()), `${f}에 키가 없다`);
+  });
+
+  await part("8. 첫 화면 속도(느린 휴대폰 흉내)", async () => {
+    const lcp = [],
+      cls = [];
+    for (let i = 0; i < 3; i++) {
+      const ctx = await open(390, 844),
+        p = await ctx.newPage(),
+        cdp = await ctx.newCDPSession(p);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 150,
+        downloadThroughput: 1.6e6 / 8,
+        uploadThroughput: 750e3 / 8,
+      });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await p.addInitScript(() => {
+        window.__m = { lcp: 0, cls: 0 };
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) __m.lcp = e.startTime;
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) if (!e.hadRecentInput) __m.cls += e.value;
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await p.goto(APP, { waitUntil: "load" });
+      await p.waitForFunction(() => __m.lcp > 0);
+      await p.waitForTimeout(800);
+      const m = await p.evaluate(() => __m);
+      lcp.push(m.lcp);
+      cls.push(m.cls);
+      await ctx.close();
+    }
+    lcp.sort((a, b) => a - b);
+    cls.sort((a, b) => a - b);
+    console.log(`  큰 글이 보이기까지 ${lcp.map(Math.round).join(", ")}ms, 화면 밀림 ${cls[1].toFixed(3)}`);
+    // 시험하는 컴퓨터가 붐비면 두 배까지 흔들린다. 코드가 무거워졌는지는 가장 빠른 값으로 본다.
+    ok(lcp[0] > 0 && lcp[0] < 2500, "2.5초 안에 보인다", lcp);
+    ok(cls[1] < 0.1, "화면이 밀리지 않는다", cls[1]);
+  });
+  ok(!errors.length, "브라우저 오류 없음", errors.slice(0, 4).join(" | "));
+} catch (e) {
+  failed.push(e.message);
+  console.log(e.message);
+} finally {
+  await browser?.close();
+  wrangler.kill();
+  server.close();
+  server.closeAllConnections();
+  await new Promise((r) => {
+    const t = setTimeout(r, 4000);
+    wrangler.once("exit", () => {
+      clearTimeout(t);
+      r();
+    });
+  });
+  await rm(state, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {});
+}
+console.log(`\n통과 ${pass}, 실패 ${failed.length}`);
+process.exit(failed.length ? 1 : 0);
