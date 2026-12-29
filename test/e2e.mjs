@@ -613,6 +613,11 @@ try {
       );
     }
     ok((await fetch(`${APP}/c/products-home-water/b/no-such`)).status === 404, "없는 브랜드는 404");
+    const paths = [...map.matchAll(/<loc>([^<]+)/g)].map((m) => new URL(m[1].replaceAll("&amp;", "&")).pathname),
+      codes = await Promise.all(paths.filter((x) => x.includes("/b/")).map(async (x) => ((await fetch(APP + x)).ok ? "" : x)));
+    ok(codes.length > 20 && codes.every((x) => !x), "사이트맵의 브랜드 주소가 모두 열린다", codes.filter(Boolean).slice(0, 3).join(" "));
+    const long = await fetch(`${APP}/c/products-home-water/b/${encodeURIComponent("가".repeat(60))}`);
+    ok(/GenRank가 아직 재지 않은 분야|찾는 자료가 없어요/.test(await long.text()), "이름이 길어도 브랜드 화면으로 알아듣는다");
     ok(
       (await fetch(`${APP}/c/no-such`)).status === 404 && (await fetch(`${APP}/c/products-home-water/q/no-such`)).status === 404,
       "없는 분야와 질문은 404",

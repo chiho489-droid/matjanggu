@@ -186,12 +186,12 @@ export default {
         });
       }
       // 공유 그림: 받아 둔 자료로만 그린다. 그림 때문에 GenRank를 부르지 않는다.
-      const og = /^\/og\/(home|about|find|c|b|q)(?:\/([\w-]{1,80}))?(?:\/([^/]{1,200}))?\.png$/.exec(path);
+      const og = /^\/og\/(home|about|find|c|b|q)(?:\/([\w-]{1,80}))?(?:\/([^/]{1,900}))?\.png$/.exec(path);
       if (og) {
         const card = await shelf.cardFor(og[1]!, og[2] ?? "", decodeURIComponent(og[3] ?? ""));
         return card ? picture(await shelf.draw(path, card, await visitor(req))) : picture(null);
       }
-      const brand = /^\/c\/([\w-]{1,80})\/b\/([^/]{1,200})$/.exec(path);
+      const brand = /^\/c\/([\w-]{1,80})\/b\/([^/]{1,900})$/.exec(path);
       if (brand) {
         let ref = "";
         try {
@@ -226,7 +226,7 @@ export default {
           body: categoryBody(got.data, m.data, m.old, surfaceOf(m.data, ask.get("ai"))),
         });
       }
-      const qa = /^\/c\/([\w-]{1,80})\/q\/([^/]{1,200})$/.exec(path);
+      const qa = /^\/c\/([\w-]{1,80})\/q\/([^/]{1,900})$/.exec(path);
       if (qa) {
         let slug = "";
         try {
