@@ -1,5 +1,8 @@
 /** Durable Object: 사서(Librarian)를 하나만 띄워 저장본과 호출 장부를 한곳에서 맡긴다. */
 import { DurableObject } from "cloudflare:workers";
+import { png } from "./card.ts";
+import { LOOK, type Card } from "./views/card-svg.ts";
+import { brandCard, categoryCard, homeCard, questionCard } from "./views/cards.ts";
 import { COLD_PER_HOUR, LOOKUP_PER_HOUR, WARM_WORDS } from "./config.ts";
 import { buildIndex, type TopicIndex } from "./domain/detect.ts";
 import { groupAnswers, groupFlow, groupHistory, groupMatrix, groupReplay, type Find, type Grouped } from "./domain/group.ts";
@@ -37,6 +40,8 @@ export interface Demo {
   asked: number[];
   question: string;
   rows: JudgedBrand[];
+  from: string | null;
+  to: string | null;
   surfaces: Surface[];
   replay: Replay | null;
 }
@@ -80,6 +85,7 @@ export class Shelf extends DurableObject<Env> {
     const sql = ctx.storage.sql;
     sql.exec("CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, edition TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, want TEXT NOT NULL, png BLOB NOT NULL, at INTEGER NOT NULL)");
     const store: Store = {
       doc: (id) => (sql.exec("SELECT id, edition, at, body FROM docs WHERE id = ?", id).toArray()[0] as Doc | undefined) ?? null,
       put: (d) => void sql.exec("INSERT OR REPLACE INTO docs (id, edition, at, body) VALUES (?, ?, ?, ?)", d.id, d.edition, d.at, d.body),
@@ -257,6 +263,8 @@ export class Shelf extends DurableObject<Env> {
       demo = {
         key: d.item.key,
         slug: d.answers.slug,
+        from: d.matrix.from,
+        to: d.matrix.to,
         topic: d.item.name,
         ai: d.answer.ai,
         surface: at,
@@ -390,6 +398,52 @@ export class Shelf extends DurableObject<Env> {
         topic: d.item.name,
       },
     };
+  }
+
+  /** 공유 그림. 그리는 데 시간이 걸려 여기서 그리고, 같은 내용이면 저장해 둔 것을 준다. */
+  async draw(id: string, card: Card, who: string): Promise<Uint8Array | null> {
+    const sql = this.ctx.storage.sql,
+      want = `${LOOK}${JSON.stringify(card)}`;
+    const have = sql.exec("SELECT want, png FROM cards WHERE id = ?", id).toArray()[0];
+    if (have?.["want"] === want) return new Uint8Array(have["png"] as ArrayBuffer);
+    if (!this.allowed(who, "draw", 80)) return null;
+    const out = await png(card, this.env.ASSETS);
+    sql.exec("INSERT OR REPLACE INTO cards (id, want, png, at) VALUES (?, ?, ?, ?)", id, want, out, Date.now());
+    sql.exec("DELETE FROM cards WHERE id NOT IN (SELECT id FROM cards ORDER BY at DESC LIMIT 1500)");
+    return out;
+  }
+
+  /** 화면마다 그림에 적을 것. 받아 둔 자료가 없으면 이름만 적는다. */
+  async cardFor(kind: string, key: string, ref: string): Promise<Card | null> {
+    if (kind === "home") return homeCard(await this.front());
+    const cat = await this.items(),
+      item = cat.ok ? cat.data.items.find((c) => c.key === key) : undefined;
+    if (!item) return null;
+    const g = this.peekGroup(item);
+    if (kind === "c") return g ? categoryCard(item.name, g.matrix) : questionCard("AI들은 어떤 이름을 말하나", item.name, null);
+    if (kind === "b") return g ? brandCard(item.name, g.matrix, ref) : null;
+    const qs = this.lib.peek<Questions>(SPEC.questions(key)),
+      q = qs?.ok ? qs.data.list.find((x) => x.slug === ref) : undefined,
+      a = this.lib.peek<Answers>(SPEC.answers(ref));
+    return q ? questionCard(item.name, q.text, a?.ok && g ? groupAnswers(a.data, g.find) : null) : null;
+  }
+
+  /** 검색 엔진에 알려 줄 주소: 모든 분야와, 받아 둔 분야의 질문과 브랜드 */
+  async pages(): Promise<{ week: string | null; paths: string[] }> {
+    const cat = await this.items(),
+      paths = ["/", "/c", "/about"];
+    if (cat.ok) {
+      const have = new Set(this.lib.shelf());
+      for (const c of cat.data.items.filter((x) => x.brands > 0)) {
+        paths.push(`/c/${c.key}`);
+        if (!have.has(c.key)) continue;
+        const qs = this.lib.peek<Questions>(SPEC.questions(c.key)),
+          g = this.peekGroup(c);
+        if (qs?.ok) paths.push(...qs.data.list.map((q) => `/c/${c.key}/q/${encodeURIComponent(q.slug)}`));
+        if (g) paths.push(...g.matrix.brands.slice(0, 20).map((b) => `/c/${c.key}/b/${encodeURIComponent(b.ref)}`));
+      }
+    }
+    return { week: this.lib.status().edition, paths };
   }
 
   /** 분야 이름에 없는 말로 분야를 찾는다. 같은 말은 한 주에 한 번만 GenRank에 묻는다. */

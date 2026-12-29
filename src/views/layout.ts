@@ -7,6 +7,8 @@ export interface Shell {
   origin: string;
   mock: boolean;
   script?: string;
+  /** 공유 그림의 주소와 설명 */
+  image?: string;
   band?: Raw;
   body: Raw;
 }
@@ -22,7 +24,7 @@ export function page(s: Shell): string {
     html`<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${s.title}</title><meta name="description" content="${s.description}">
 <link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffcf33">
-<meta property="og:type" content="website"><meta property="og:site_name" content="맞장구"><meta property="og:title" content="${s.title}"><meta property="og:description" content="${s.description}"><meta property="og:url" content="${url}"><meta property="og:image" content="${s.origin}/og.png"><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:site_name" content="맞장구"><meta property="og:title" content="${s.title}"><meta property="og:description" content="${s.description}"><meta property="og:url" content="${url}"><meta property="og:image" content="${s.origin}${s.image ?? "/og.png"}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${s.title}"><link rel="canonical" href="${s.origin + s.path.replace(/\?.*/, "")}"><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
 <script type="module" src="/${s.script ?? "base"}.js"></script></head><body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 ${s.mock ? html`<aside class="mock" aria-label="예시 자료 안내"><b>예시 자료</b> 이름과 숫자는 모두 지어낸 것이며 GenRank.com의 실제 자료가 아닙니다.</aside>` : ""}

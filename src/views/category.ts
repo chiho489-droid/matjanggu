@@ -3,7 +3,8 @@ import { judge, lostBy, needed, voice } from "../domain/verdict.ts";
 import type { Matrix, Sources } from "../genrank.ts";
 import type { CategoryView } from "../shelf.ts";
 import { html, type Raw } from "./html.ts";
-import { aiHelp, basis, drum, mark, markKey, rate, replayBlock, steady, times, typeName } from "./parts.ts";
+import { aiHelp, basis, drum, mark, markKey, rate, replayBlock, steady, times, typeName, from, span } from "./parts.ts";
+import { genrank } from "../links.ts";
 
 /** 제목이 없어 주소만 온 것은 어디인지 알 수 있게 적는다. */
 function linkText(p: { url: string; title: string }): string {
@@ -67,8 +68,8 @@ export function categoryBody(v: CategoryView, m: Matrix, old: boolean, mine: num
 <p><a class="go go-a" href="/?topic=${encodeURIComponent(v.item.name)}#tool">내가 받은 답과 대조하기</a></p></section>
 <section class="wrap" id="mine"><h2>한 AI에게만 묻는다면</h2>${aiPicker(m, key, mine)}${mine === null ? html`<p class="lead">쓰는 AI를 고르면, 그 AI만 썼을 때 놓치는 이름과 그 AI만 말하는 이름을 보여 드려요.</p>` : mineBlock(m, mine)}</section>
 ${replayBlock(v.bundle.replay, m, mine, v.bundle.questions?.list ?? [], new Set(), (slug) => `/c/${key}?${mine === null ? "" : `ai=${encodeURIComponent(aiTag(m.surfaces[mine]!.name).tag)}&`}q=${encodeURIComponent(slug)}`)}
-<section class="wrap"><h2>이름마다, AI마다</h2>${markKey}<div class="scroll" tabindex="0" role="region" aria-label="이름과 AI별 답변 횟수 표"><table class="grid"><thead><tr><th scope="col">이름</th>${m.surfaces.map((s, i) => html`<th scope="col" class="${i === mine ? "is-mine" : ""}">${aiTag(s.name).short}</th>`)}</tr></thead><tbody>${rows.map((b) => html`<tr><th scope="row"><span>${b.name}</span><small>${b.j.others.aisAsked}곳 중 ${b.j.others.ais}곳${(b.members?.length ?? 1) > 1 ? `, 이름 ${b.members!.length}개` : ""}</small></th>${m.surfaces.map((_, i) => html`<td class="${i === mine ? "is-mine" : ""}">${mark(voice(b.said[i]!, m.asked[i]!))}<span class="v-n">${m.asked[i]! > 0 ? `${b.said[i]}/${m.asked[i]}` : "–"}</span></td>`)}</tr>`)}</tbody></table></div>
-<p class="note">숫자는 ‘이름이 나온 답 / 받은 답’입니다. 차례는 GenRank.com 순위입니다. GenRank는 AI마다 비중을 달리 두므로 횟수를 더한 차례와 다를 수 있어요.${bound ? " 제품 이름을 브랜드로 묶은 줄은 가장 높은 순위와 가장 큰 횟수를 적었으니, ‘적어도 이만큼’으로 읽어 주세요." : ""} 표에는 15위까지 담았습니다.</p>${aiHelp}</section>
+<section class="wrap"><h2>이름마다, AI마다</h2>${markKey}<div class="scroll" tabindex="0" role="region" aria-label="이름과 AI별 답변 횟수 표"><table class="grid"><thead><tr><th scope="col">이름</th>${m.surfaces.map((s, i) => html`<th scope="col" class="${i === mine ? "is-mine" : ""}">${aiTag(s.name).short}</th>`)}</tr></thead><tbody>${rows.map((b) => html`<tr><th scope="row"><a href="/c/${key}/b/${encodeURIComponent(b.ref)}">${b.name}</a><small>${b.j.others.aisAsked}곳 중 ${b.j.others.ais}곳${(b.members?.length ?? 1) > 1 ? `, 이름 ${b.members!.length}개` : ""}</small></th>${m.surfaces.map((_, i) => html`<td class="${i === mine ? "is-mine" : ""}">${mark(voice(b.said[i]!, m.asked[i]!))}<span class="v-n">${m.asked[i]! > 0 ? `${b.said[i]}/${m.asked[i]}` : "–"}</span></td>`)}</tr>`)}</tbody></table></div>
+<p class="note">숫자는 ‘이름이 나온 답 / 받은 답’입니다. 차례는 GenRank.com 순위입니다. GenRank는 AI마다 비중을 달리 두므로 횟수를 더한 차례와 다를 수 있어요.${bound ? " 제품 이름을 브랜드로 묶은 줄은 가장 높은 순위와 가장 큰 횟수를 적었으니, ‘적어도 이만큼’으로 읽어 주세요." : ""} 표에는 15위까지 담았습니다.</p>${from(genrank.category(key), "이 분야 순위", span(m.from, m.to))}${aiHelp}</section>
 ${
   h
     ? html`<section class="wrap"><h2>꾸준한 이름인가</h2><p class="lead">GenRank 순위에서 10위 안에 든 주를 까맣게 칠했어요. 묶은 이름은 그 가운데 가장 높은 순위입니다.${h.cut ? " 그 앞 주는 재는 방법이 달라 잇지 않았어요." : ""}</p><ul class="steadies">${rows

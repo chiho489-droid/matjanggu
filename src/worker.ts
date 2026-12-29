@@ -9,6 +9,10 @@ import { page } from "./views/layout.ts";
 import { aboutBody, answersBody, failBody, findTopics, searchBody } from "./views/pages.ts";
 import { WHY } from "./views/parts.ts";
 import { compare, resultBody, settle } from "./views/result.ts";
+import { brandBody, brandLine, brandTitle } from "./views/brand.ts";
+import { resultCard } from "./views/cards.ts";
+import { brandOf } from "./domain/verdict.ts";
+import { ics } from "./ics.ts";
 
 export { Shelf };
 
@@ -28,6 +32,12 @@ const json = (body: unknown, status = 200, cache = "no-store"): Response =>
     status,
     headers: { ...SAFE, "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache },
   });
+
+/** 그림을 못 그리면 늘 있는 그림으로 돌린다. */
+const picture = (png: Uint8Array | null): Response =>
+  png
+    ? new Response(png, { headers: { ...SAFE, "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } })
+    : new Response(null, { status: 302, headers: { ...SAFE, Location: "/og.png", "Cache-Control": "public, max-age=300" } });
 
 /** 주소를 그대로 두지 않고, 날마다 바뀌는 짧은 지문으로 바꿔 횟수만 센다. */
 async function visitor(req: Request): Promise<string> {
@@ -57,6 +67,7 @@ export default {
     const show = (o: {
       title: string;
       description: string;
+      image?: string;
       band?: Raw;
       body: Raw;
       script?: string;
@@ -91,15 +102,17 @@ export default {
       if (path === "/") {
         const f = await shelf.front();
         return show({
-          title: "맞장구: 내 AI의 추천을 다른 AI들과 대조하기",
-          description: "AI가 추천해 준 답을 붙여 넣으면, 여러 AI가 지난 4주 동안 말한 기록과 이름마다 대조해 드려요. 출처: GenRank.com",
+          image: "/og/home.png",
+          title: "맞장구: AI가 골라 준 그 물건, 다음 주에도 추천할까?",
+          description:
+            "사기 전에 AI의 추천 답을 붙여 넣으면, 늘 나오는 이름과 이번에만 나온 이름을 가려 드려요. 값 알아보기와 다시 묻기까지 이어집니다. 출처: GenRank.com",
           band: homeBand(f),
           body: homeBody(f, mock),
           script: "home",
           cache: f.shelf.length ? FRESH : "no-store",
         });
       }
-      if (path === "/r") {
+      if (path === "/r" || path === "/next.ics" || path === "/api/r.json" || path === "/og/r.png") {
         const key = ask.get("c") ?? "";
         const pick = (name: string) => [...new Set((ask.get(name) ?? "").split(",").filter(Boolean))].slice(0, 20);
         const tellAll = ask.get("t") === "1",
@@ -120,9 +133,33 @@ export default {
           tellAll,
           got.data.bundle.answers?.slug === ask.get("q") ? got.data.bundle.answers : null,
         );
+        const name = got.data.item.name,
+          kept = c.rows.filter((x) => x.j.verdict === "agree").map((x) => x.name),
+          back = `${url.origin}/r${url.search}`;
+        if (path === "/next.ics") {
+          const edition = (await shelf.status()).edition;
+          return new Response(
+            ics({ topic: name, names: kept.length ? kept : c.rows.map((x) => x.name), url: back, edition, now: Date.now() }),
+            {
+              headers: {
+                ...SAFE,
+                "Content-Type": "text/calendar; charset=utf-8",
+                "Content-Disposition": 'attachment; filename="matjanggu.ics"',
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        }
+        if (path === "/api/r.json")
+          return json({ week: got.data.edition, v: Object.fromEntries(c.rows.map((x) => [x.name, x.j.verdict])) }, 200, FRESH);
+        if (path === "/og/r.png")
+          return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c, mine, ask.get("q")), await visitor(req)));
         return show({
-          title: `${got.data.item.name}: ${c.title}`,
-          description: "내 AI가 추천한 이름을 다른 AI들의 4주 기록과 대조한 결과입니다. 출처: GenRank.com",
+          image: `/og/r.png${url.search}`,
+          title: `${name}: ${c.title}`,
+          description: kept.length
+            ? `남겨 둘 이름: ${kept.join(", ")}. 같은 질문을 여러 AI에 4주 동안 물은 기록으로 가렸습니다. 출처: GenRank.com`
+            : "AI가 추천한 이름을, 같은 질문을 여러 AI에 4주 동안 물은 기록으로 가렸습니다. 출처: GenRank.com",
           body: resultBody(got.data, m.data, m.old, c, mine, refs, before, unknown, tellAll, ask.get("q")),
           script: "result",
           quiet: true,
@@ -140,6 +177,33 @@ export default {
           quiet: !!q,
         });
       }
+      // 공유 그림: 받아 둔 자료로만 그린다. 그림 때문에 GenRank를 부르지 않는다.
+      const og = /^\/og\/(home|c|b|q)(?:\/([\w-]{1,80}))?(?:\/([^/]{1,200}))?\.png$/.exec(path);
+      if (og) {
+        const card = await shelf.cardFor(og[1]!, og[2] ?? "", decodeURIComponent(og[3] ?? ""));
+        return card ? picture(await shelf.draw(path, card, await visitor(req))) : picture(null);
+      }
+      const brand = /^\/c\/([\w-]{1,80})\/b\/([^/]{1,200})$/.exec(path);
+      if (brand) {
+        let ref = "";
+        try {
+          ref = decodeURIComponent(brand[2]!);
+        } catch {
+          return fail({ ok: false, why: "missing", retryAfter: 0 });
+        }
+        const got = await shelf.category(brand[1]!, await visitor(req));
+        if (!got.ok) return fail(got);
+        const m = got.data.bundle.matrix;
+        if (!m.ok) return fail(m);
+        const b = brandOf(m.data.brands, ref);
+        if (!b) return fail({ ok: false, why: "missing", retryAfter: 0 });
+        return show({
+          title: `${brandTitle(b.name, got.data.item.name)} | 맞장구`,
+          description: `${brandLine(b, m.data, got.data.item.name)} 출처: GenRank.com`,
+          image: `/og/b/${brand[1]}/${encodeURIComponent(b.ref)}.png`,
+          body: brandBody(got.data, m.data, b),
+        });
+      }
       const cat = /^\/c\/([\w-]{1,80})$/.exec(path);
       if (cat) {
         const got = await shelf.category(cat[1]!, await visitor(req), ask.get("q"));
@@ -148,6 +212,7 @@ export default {
         if (!m.ok) return fail(m);
         const name = got.data.item.name;
         return show({
+          image: `/og/c/${cat[1]}.png`,
           title: `${name}, AI들은 어떤 이름을 말하나 | 맞장구`,
           description: `‘${name}’을 물었을 때 AI마다 어떤 이름을 몇 번 말했는지 4주 기록으로 비교합니다. 출처: GenRank.com`,
           body: categoryBody(got.data, m.data, m.old, surfaceOf(m.data, ask.get("ai"))),
@@ -165,6 +230,7 @@ export default {
         if (!got.ok) return fail(got);
         const { item, answers, old } = got.data;
         return show({
+          image: `/og/q/${qa[1]}/${encodeURIComponent(slug)}.png`,
           title: `${answers.question} | 맞장구`,
           description: `같은 질문에 AI마다 답한 원문을 나란히 봅니다. 출처: GenRank.com`,
           body: answersBody(item, answers, old),
@@ -197,6 +263,13 @@ export default {
       if (path === "/api/find.json") {
         const got = await shelf.lookup(ask.get("q") ?? "", await visitor(req));
         return got.ok ? json(got.data) : json({ why: got.why }, CODE[got.why]);
+      }
+      if (path === "/sitemap.xml") {
+        const { week, paths } = await shelf.pages();
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((x) => `<url><loc>${url.origin}${x}</loc>${week ? `<lastmod>${week}</lastmod>` : ""}</url>`).join("")}</urlset>`,
+          { headers: { ...SAFE, "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } },
+        );
       }
       if (path === "/healthz") {
         const s = await shelf.status();

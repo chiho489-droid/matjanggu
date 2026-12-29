@@ -1,30 +1,35 @@
 # 맞장구
 
-**AI가 추천해 준 답을 붙여 넣으면, 다른 AI들도 같은 이름을 말하는지 알려 주는 두 번째 의견.**
+**AI가 골라 준 그 물건, 다음 주에도 추천할까?** 사기 전에 AI의 추천 답을 붙여 넣으면, 늘 나오는 이름과 이번에만 나온 이름을 가려 주고, 값 알아보기와 다시 묻기까지 이어 주는 웹 서비스입니다.
 
 **써 보기: https://matjanggu.matjanggu.workers.dev** (붙여 넣을 답이 없으면 ‘예시 결과 보기’를 누르세요)
 
-ChatGPT에게 “정수기 뭐가 좋아?”라고 물으면 그럴듯한 이름 다섯 개가 나옵니다. 그런데 그 답은 한 AI가 한 번 말한 것입니다. 다시 물으면 바뀌기도 하고, 다른 AI는 다른 이름을 말하기도 합니다. 맞장구는 그 답 하나를 [GenRank.com](https://www.genrank.com/ko-kr)이 4주 동안 여러 AI에 되풀이해 물은 기록과 이름마다 맞대어 봅니다.
+## 누가 언제 여나
+
+AI에게 “유모차 뭐가 좋아?”라고 묻고 받은 이름 가운데 하나를 결제하기 직전인 사람입니다. 그 답은 AI가 한 번 한 말입니다. [GenRank.com](https://www.genrank.com/ko-kr)은 같은 질문을 매주 여러 AI에 다시 묻습니다. 그 기록을 보면 “절충형 유모차 인기 있는 브랜드 추천해 줘”를 7주 동안 Gemini에게 물었을 때, 매번 나온 이름은 6개 중 2개뿐이었습니다(2026년 11월 15일~12월 27일 주).
 
 ## 쓰는 법
 
-1. AI에게 받은 답을 붙여 넣는다. 분야는 비워 두면 알아서 찾는다.
-2. 읽은 이름을 확인한다. 추천이 아닌 이름은 빼고, 빠진 이름은 넣는다. 무엇을 물었는지도 고르면 그 질문의 기록까지 함께 본다.
-3. 이름마다 판정과, AI들이 그 이름을 두고 한 말(원문)을 본다: **맞장구**(다른 AI 여러 곳이 함께 말함), **추임새**(여러 곳이 가끔 말함), **엇박**(말하는 AI와 아닌 AI로 갈림), **혼잣말**(거의 한 AI만 말함), **드문 이름**, **상위 이름에 없음**
-4. **되물을 말**을 복사해 원래 AI에게 묻는다.
-5. 새 답을 넣어 **앞뒤를 견준다**. 되물을 때 빠진 이름을 알려 주었다면 AI가 받아 적었을 수 있어 따로 센다.
+1. AI에게 받은 답을 붙여 넣는다. 안드로이드에서는 앱처럼 설치하면 AI 앱의 ‘공유’에서 바로 보낼 수 있다.
+2. 읽은 이름을 확인하고, 무엇을 물었는지 고른다.
+3. **남겨 둘 이름**과 **한 번 더 물을 이름**을 본다. 이름마다 내 AI가 몇 주나 거듭 말했는지, 다른 AI 몇 곳이 말하는지, AI들이 그 이름을 두고 한 말(원문)이 나온다.
+4. 그 자리에서 이어 한다.
+   - **값 알아보기**: 그 이름의 가격 비교를 연다.
+   - **ChatGPT, Claude에서 이어 묻기**: 되물을 말이 채워진 새 대화를 연다. 새 답을 넣으면 앞뒤를 견준다.
+   - **일정에 넣기**: GenRank가 새로 잰 다음 날(월요일 아침)에 다시 대조하도록 일정을 만든다.
+   - **보내기**: 함께 정할 사람에게 결과를 보낸다. 공유 그림에 그 결과가 그려진다.
+5. 다시 오면, 새 주의 기록에서 판정이 달라진 이름을 알려 준다.
 
-붙여 넣을 답이 없으면 첫 화면의 ‘예시 결과 보기’를 누르거나, 분야를 찾아 “이 AI만 쓰면 놓치는 이름”을 볼 수 있습니다. 첫 화면의 ‘다음 주 답 보기’를 누르면 같은 질문에 AI가 주마다 실제로 한 답이 한 장씩 넘어갑니다.
+## 볼 곳
 
-## 심사 항목과 확인할 곳
-
-| 항목 | 화면 | 코드 |
+| 볼 것 | 화면 | 코드 |
 |---|---|---|
-| 데이터 활용 | 결과의 이름별 횟수, AI들이 그 이름을 두고 한 말, 매주 다시 물은 기록, 참고한 곳, 제품 이름을 브랜드로 묶기 | [`src/genrank.ts`](src/genrank.ts), [`src/domain/family.ts`](src/domain/family.ts), 아래 API 표 |
-| 완성도 | 붙여 넣기부터 앞뒤 견주기까지의 흐름, 휴대폰 화면, 오프라인 | [`test/e2e.mjs`](test/e2e.mjs) |
-| 문제와 사용자 | 결과 맨 위의 ‘먼저 견줘 볼 이름’과 ‘근거를 물어볼 이름’, 되물을 말 | [`src/domain/verdict.ts`](src/domain/verdict.ts), [`src/domain/reask.ts`](src/domain/reask.ts) |
-| 독창성 | 순위에서 출발하지 않고 내가 받은 답에서 출발하는 대조, 장구 그림, 주마다 넘겨 보는 답 | [`src/domain/read.ts`](src/domain/read.ts), [`src/views/home.ts`](src/views/home.ts) |
-| 기술 품질 | ‘어떻게 세나’의 규칙과 개인정보 | [`src/librarian.ts`](src/librarian.ts), [`test/`](test) |
+| 이번에만 나온 이름인지 | 첫 화면의 사실 한 줄과 ‘다음 주 답 보기’, 결과의 까만 점 | [`src/domain/repeat.ts`](src/domain/repeat.ts) |
+| 남길지 다시 물을지 | 결과의 제목과 장구 그림 | [`src/domain/verdict.ts`](src/domain/verdict.ts) |
+| 바로 할 일 | 이어 묻기, 값, 일정, 보내기 | [`src/links.ts`](src/links.ts), [`src/ics.ts`](src/ics.ts), [`src/domain/reask.ts`](src/domain/reask.ts) |
+| 브랜드, 분야, 질문마다의 주소 | [`/c/…`](https://matjanggu.matjanggu.workers.dev/c/products-baby-strollers), `/c/…/b/…`, `/c/…/q/…`, [`/sitemap.xml`](https://matjanggu.matjanggu.workers.dev/sitemap.xml) | [`src/worker.ts`](src/worker.ts), [`src/views/brand.ts`](src/views/brand.ts) |
+| 화면마다 다른 공유 그림 | `/og/…png` | [`src/views/card-svg.ts`](src/views/card-svg.ts), [`src/card.ts`](src/card.ts) |
+| 시험 | 휴대폰, 고장, 오프라인, 접근성, 속도 | [`test/e2e.mjs`](test/e2e.mjs) |
 
 ## GenRank 데이터를 어디에 쓰나
 
@@ -34,7 +39,7 @@ ChatGPT에게 “정수기 뭐가 좋아?”라고 물으면 그럴듯한 이름
 |---|---|
 | `/categories` | 붙여 넣은 글이 어느 분야인지 알아내기, 분야 찾기. 이름에 없는 말(‘선크림’)은 `q`로 묻는 질문에서 찾기 |
 | `/categories/{key}/matrix` | AI마다 이름을 몇 번 말했는지. 모든 판정과 장구 그림 |
-| `/questions/{slug}/history` | 같은 질문을 매주 다시 물었을 때 이름이 드나드는 모습 |
+| `/questions/{slug}/history` | **이 서비스의 핵심.** 같은 질문을 매주 다시 물었을 때, 내 AI가 그 이름을 몇 주나 거듭 말했는지 |
 | `/categories/{key}/history` | 최근 12주 동안 꾸준히 10위 안에 든 이름인지. 재는 방법이 같은 주만 잇습니다 |
 | `/categories/{key}/graph` | 그 이름이 나온 답이 참고한 사이트 |
 | `/categories/{key}/citations` | AI들이 인용한 페이지와 사이트 종류 |
@@ -42,7 +47,7 @@ ChatGPT에게 “정수기 뭐가 좋아?”라고 물으면 그럴듯한 이름
 | `/entities/search` | 기록에서 못 찾은 이름이 다르게 적힌 것인지 찾아보기 |
 | `/runs` | 새 주의 측정이 끝났는지 확인하고 그때만 새로 받기 |
 
-숫자를 고치거나 순위를 다시 매기지 않습니다. 판정 기준은 [`src/domain/verdict.ts`](src/domain/verdict.ts)와 서비스의 ‘어떻게 세나’에 같은 말로 적혀 있습니다.
+숫자마다 그 질문, 분야, 브랜드의 GenRank 화면으로 가는 링크와 잰 주를 적습니다. 숫자를 고치거나 순위를 다시 매기지 않습니다. 판정 기준은 [`src/domain/verdict.ts`](src/domain/verdict.ts)와 서비스의 ‘어떻게 세나’에 같은 말로 적혀 있습니다.
 
 ### 실제 자료를 보고 정한 것
 
@@ -124,3 +129,4 @@ npm run test:e2e        # 실제 크롬: 전체 흐름, 고장, 오프라인, �
 - 순위, 답변 횟수, 답 원문, 인용 출처: **출처: GenRank.com**
 - 코드: MIT
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard), [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) (SIL Open Font License 1.1)
+- 공유 그림을 굽는 도구: [@resvg/resvg-wasm](https://github.com/thx/resvg-js) (MPL-2.0)

@@ -176,10 +176,10 @@ test("되물을 말은 없는 갈래를 건너뛰고 번호를 다시 매긴다"
   );
 });
 
-test("제목은 못 찾은 이름까지 세고, 누가 맞장구쳤는지 밝힌다", () => {
-  assert.equal(headline(5, 2), "이름 5개 가운데 2개에 다른 AI도 맞장구쳐요");
-  assert.equal(headline(3, 3), "이름 3개 모두에 다른 AI도 맞장구쳐요");
-  assert.equal(headline(4, 0), "이름 4개 가운데 다른 AI가 맞장구친 이름은 없어요");
+test("제목은 못 찾은 이름까지 세고, 무엇을 할지로 말한다", () => {
+  assert.equal(headline(5, 2), "이름 5개 중 2개는 남겨 두고, 3개는 한 번 더 물어보세요");
+  assert.equal(headline(3, 3), "이름 3개 모두 남겨 두고 값을 견줘 보세요");
+  assert.equal(headline(4, 0), "이름 4개 모두 한 번 더 물어보고 정하세요");
   assert.equal(headline(0, 0), "기록과 겹치는 이름이 없어요");
   assert.equal(againLine(1, 3), "다시 물었더니 이름 1개가 남고 3개가 빠졌어요");
   assert.equal(againLine(2, 0), "다시 물어도 이름 2개가 그대로예요");

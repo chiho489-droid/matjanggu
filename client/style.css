@@ -1,3 +1,22 @@
+/* 본문 글꼴이 오기 전에 쓰는 글꼴의 너비를 본문 글꼴에 맞춘다. 글꼴이 바뀔 때 줄 수가 달라져 화면이 밀리는 것을 막는다. */
+@font-face {
+  font-family: FitMalgun;
+  src: local("Malgun Gothic");
+  size-adjust: 86.4%;
+  unicode-range: U+AC00-D7A3;
+}
+@font-face {
+  font-family: FitMalgun;
+  src: local("Malgun Gothic");
+  size-adjust: 71.4%;
+  unicode-range: U+20;
+}
+@font-face {
+  font-family: FitNoto;
+  src: local("Noto Sans KR"), local("Noto Sans CJK KR");
+  size-adjust: 94%;
+  unicode-range: U+AC00-D7A3;
+}
 :root {
   color-scheme: light;
   --ink: #16130d;
@@ -26,6 +45,8 @@ body {
   font:
     16px/1.6 "Pretendard Variable",
     Pretendard,
+    FitMalgun,
+    FitNoto,
     "Apple SD Gothic Neo",
     "Malgun Gothic",
     "Noto Sans KR",
@@ -1491,4 +1512,116 @@ footer :focus-visible {
   .acts {
     display: none;
   }
+}
+.fact {
+  margin-top: 14px;
+  padding: 12px 15px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  line-height: 1.5;
+  font-size: 16px;
+}
+.from {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.dots {
+  vertical-align: 0;
+}
+.dots .on {
+  fill: var(--ink);
+}
+.dots .off {
+  fill: none;
+  stroke: #857f71;
+  stroke-width: 1.2;
+}
+.weeks {
+  margin-top: 6px;
+  font-size: 15px;
+}
+.again {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  max-width: 34em;
+}
+.again li {
+  display: grid;
+  grid-template-columns: 7.4em 92px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.line li .row-acts {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 14px;
+  font-size: 14px;
+  margin-top: -2px;
+}
+.line li .row-acts a,
+.row-acts a {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+.chats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.chats .go {
+  width: auto;
+}
+.past small {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 14px;
+  color: var(--soft);
+}
+.past .moved {
+  color: #8c1c0d;
+  font-weight: 650;
+}
+.bar {
+  display: none;
+}
+@media (max-width: 619px) {
+  .bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 8px;
+    padding: 9px 14px calc(9px + env(safe-area-inset-bottom));
+    background: #fff;
+    border-top: 2px solid var(--ink);
+  }
+  .bar .go {
+    width: 100%;
+    margin: 0;
+    min-height: 46px;
+    padding: 8px 10px;
+    font-size: 16px;
+  }
+  body:has(.bar) footer {
+    padding-bottom: 92px;
+  }
+  .hero-drum,
+  .hero-labels,
+  .verdict .acts [data-chat],
+  .verdict .acts [href="#ask"],
+  .verdict .acts [href^="/next.ics"] {
+    display: none;
+  }
+  #answer {
+    height: 8.6em;
+  }
+}
+.acts .go {
+  margin: 0;
 }

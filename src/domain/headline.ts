@@ -6,15 +6,15 @@ export const againLine = (stay: number, gone: number): string =>
       ? "다시 물었더니 남은 이름이 없어요"
       : `다시 물었더니 이름 ${stay}개가 남고 ${gone}개가 빠졌어요`;
 
-/** 결과 화면의 제목. 기록에서 못 찾은 이름은 브라우저만 알기 때문에 서버와 브라우저가 함께 쓴다. */
+/**
+ * 결과 화면의 제목. 무엇을 할지로 말한다: 남겨 두고 값을 볼 이름과, 한 번 더 물을 이름.
+ * 기록에서 못 찾은 이름은 브라우저만 알기 때문에 서버와 브라우저가 함께 쓴다.
+ */
 export function headline(total: number, agree: number, light = 0): string {
   if (total === 0) return "기록과 겹치는 이름이 없어요";
-  if (agree === 0 && light > 0)
-    return light === total
-      ? `이름 ${total}개${total > 1 ? " 모두" : "는"} 여러 AI가 가끔 말하는 이름이에요`
-      : `이름 ${total}개 가운데 ${light}개는 여러 AI가 가끔 말해요`;
-  if (agree === 0)
-    return total === 1 ? "이 이름에는 다른 AI가 맞장구치지 않아요" : `이름 ${total}개 가운데 다른 AI가 맞장구친 이름은 없어요`;
-  if (agree === total) return total === 1 ? "이 이름에는 다른 AI도 맞장구쳐요" : `이름 ${total}개 모두에 다른 AI도 맞장구쳐요`;
-  return `이름 ${total}개 가운데 ${agree}개에 다른 AI도 맞장구쳐요`;
+  if (agree === total) return total === 1 ? "이 이름은 남겨 두고 값을 알아보세요" : `이름 ${total}개 모두 남겨 두고 값을 견줘 보세요`;
+  if (agree > 0) return `이름 ${total}개 중 ${agree}개는 남겨 두고, ${total - agree}개는 한 번 더 물어보세요`;
+  if (light === total)
+    return total === 1 ? "가끔만 나오는 이름이에요. 한 번 더 물어보세요" : `이름 ${total}개 모두 가끔만 나와요. 한 번 더 물어보세요`;
+  return total === 1 ? "이 이름은 한 번 더 물어보고 정하세요" : `이름 ${total}개 모두 한 번 더 물어보고 정하세요`;
 }

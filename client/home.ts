@@ -1,5 +1,6 @@
 import { $, analyze, fillTopics, getJson, keepJob, lastJob, past, Pick, resultUrl, savePast, say, serviceWorker, Told } from "./common.ts";
 import { confirmNames } from "./confirm.ts";
+import { VERDICT, type Verdict } from "../src/domain/verdict.ts";
 
 const form = $<HTMLFormElement>("tool")!,
   answer = $<HTMLTextAreaElement>("answer")!,
@@ -9,7 +10,7 @@ const go = form.querySelector<HTMLButtonElement>("button[type=submit]")!,
   sample = $<HTMLButtonElement>("sample");
 const url = new URL(location.href);
 
-const busy = (on: boolean, label = "대조하기"): void => {
+const busy = (on: boolean, label = "이름 가려내기"): void => {
   go.disabled = on;
   if (sample) sample.disabled = on;
   go.textContent = label;
@@ -17,7 +18,7 @@ const busy = (on: boolean, label = "대조하기"): void => {
 };
 const trouble = (e: unknown): void => {
   busy(false);
-  say(e instanceof Told ? e.message : "대조하다가 문제가 생겼어요. 다시 해 주세요.");
+  say(e instanceof Told ? e.message : "가려내다가 문제가 생겼어요. 다시 해 주세요.");
 };
 
 /** 예시 답은 무엇을 물은 답인지 이미 안다. */
@@ -34,7 +35,7 @@ async function run(key?: string): Promise<void> {
     if (known?.text === job.text) a.near = a.questions.find((q) => q.text === known!.question)?.slug ?? a.near;
     busy(false);
     confirmNames(read, a, {
-      label: "이 이름들로 대조하기",
+      label: "이 이름들로 가려내기",
       topic: (k) => void run(k),
       ask: true,
       go: (refs, odd, q) => {
@@ -78,7 +79,7 @@ sample?.addEventListener("click", async () => {
     const tag = [...ai.options].find((o) => o.text === s.ai || s.ai.includes(o.text));
     if (tag) ai.value = tag.value;
     busy(false);
-    say(`${s.ai}에게 “${s.question}”라고 물어 받은 답이에요. 이제 ‘대조하기’를 눌러 보세요.`);
+    say(`${s.ai}에게 “${s.question}”라고 물어 받은 답이에요. 이제 ‘이름 가려내기’를 눌러 보세요.`);
     go.focus();
   } catch (e) {
     trouble(e);
@@ -99,7 +100,7 @@ if (url.searchParams.get("shared") === "1")
     if (!got) return;
     answer.value = (await got.text()).slice(0, 20000);
     await box.delete("/inbox");
-    say("공유한 답을 받았어요. ‘대조하기’를 눌러 주세요.");
+    say("공유한 답을 받았어요. ‘이름 가려내기’를 눌러 주세요.");
     go.focus();
   })();
 else if (!url.searchParams.has("again")) {
@@ -130,6 +131,22 @@ if (list.length) {
       return li;
     }),
   );
+  // 새 주의 기록이 나왔으면, 지난번 판정과 달라진 이름을 찾아 알려 준다.
+  const now = $("history")!.dataset["edition"] ?? "";
+  list.forEach((p, i) => {
+    if (!now || !p.week || !p.v || p.week >= now) return;
+    void getJson<{ week: string; v: Record<string, Verdict> }>(`/api/r.json${p.url.replace(/^\/r/, "").replace(/#.*/, "")}`)
+      .then((r) => {
+        const moved = Object.entries(r.v).filter(([name, v]) => p.v![name] && p.v![name] !== v);
+        const note = document.createElement("small");
+        note.textContent = moved.length
+          ? `새 기록에서 달라졌어요: ${moved.map(([name, v]) => `${name} ${VERDICT[p.v![name] as Verdict]?.word ?? ""} → ${VERDICT[v].word}`).join(", ")}`
+          : "새 기록에서도 그대로예요";
+        if (moved.length) note.className = "moved";
+        $("past")!.children[i]?.append(note);
+      })
+      .catch(() => {});
+  });
   const wipe = document.createElement("button");
   wipe.type = "button";
   wipe.className = "link";

@@ -179,7 +179,8 @@ try {
       await p.locator("#names .lead").innerText(),
     );
     ok(
-      /“가성비 좋은 정수기 알려 줘”를 4주 동안 물어 받은 답만 셌어요/.test(await p.locator(".line figcaption").innerText()),
+      /\/q\/products-home-water-cheap$/.test(await p.locator(".line figcaption .from a").getAttribute("href")) &&
+        /12월 6일~27일 주 측정/.test(await p.locator(".line figcaption").innerText()),
       "고른 질문의 기록으로 판정했다고 밝힌다",
       await p.locator(".line figcaption").innerText(),
     );
@@ -189,7 +190,7 @@ try {
       await p.locator(".one").first().innerText(),
     );
     ok(
-      /이름 4개 가운데 1개에 다른 AI도 맞장구쳐요/.test(await p.locator("h1").textContent()),
+      /이름 4개 중 1개는 남겨 두고, 3개는 한 번 더 물어보세요/.test(await p.locator("h1").textContent()),
       "제목이 못 찾은 이름까지 세어 말한다",
       await p.locator("h1").textContent(),
     );
@@ -206,8 +207,9 @@ try {
     );
     ok((await p.locator(".quotes q").count()) >= 2, "AI들이 그 이름을 두고 한 말이 원문으로 나온다");
     ok(
-      /말이 갈린 이름: 또르르/.test(await p.locator(".todo").innerText()),
-      "말이 갈린 이름도 요약에 있다",
+      /남겨 둘 이름 달토끼정수/.test((await p.locator(".todo").innerText()).replace(/\s+/g, " ")) &&
+        /또르르/.test(await p.locator("#check").innerText()),
+      "남겨 둘 이름과 한 번 더 물을 이름을 맨 위에서 나눠 준다",
       await p.locator(".todo").innerText(),
     );
     ok(/[&?]u=1/.test(p.url()) && !/없는샘/.test(decodeURIComponent(new URL(p.url()).search)), "주소의 물음표 뒤에는 수만 있다");
@@ -220,8 +222,39 @@ try {
     );
     await p.check("#tell");
     ok(/누리워터/.test(await p.inputValue("#reask")), "빠진 이름을 알려 주고 물을 수도 있다");
-    await p.locator(".verdict [data-copy]").click();
+    await p.locator("#ask [data-copy]").click();
     ok((await p.evaluate(() => navigator.clipboard.readText())).startsWith("방금 '정수기'"), "되물을 말이 복사된다");
+    await p.evaluate(() => {
+      window.open = (u) => {
+        window.opened = u;
+        return null;
+      };
+    });
+    await p.locator('.bar [data-chat="chatgpt"]').click();
+    const chat = new URL(await p.evaluate(() => window.opened));
+    ok(
+      chat.host === "chatgpt.com" && /^다른 대화에서 '정수기' 추천으로 달토끼정수, 또르르/.test(chat.searchParams.get("q")),
+      "ChatGPT의 새 대화에 되물을 말을 넣어 연다",
+      chat.href.slice(0, 200),
+    );
+    ok(
+      /7주|8주/.test(await p.locator("#lineup small").first().innerText()) &&
+        /중 \d주 나왔어요|\d주 물어/.test(await p.locator(".weeks").first().innerText()),
+      "내 AI가 몇 주나 거듭 말했는지 이름마다 나온다",
+      await p.locator("#lineup small").first().innerText(),
+    );
+    ok(
+      /query=/.test(await p.locator("#lineup .row-acts a").first().getAttribute("href")) &&
+        /genrank\.com\/ko-kr\/e\//.test(await p.locator("#lineup .row-acts a").nth(1).getAttribute("href")),
+      "이름마다 값 알아보기와 GenRank 기록으로 이어진다",
+    );
+    const cal = await fetch(APP + (await p.locator('.bar [href^="/next.ics"]').getAttribute("href"))),
+      when = await cal.text();
+    ok(
+      /text\/calendar/.test(cal.headers.get("content-type")) && /DTSTART:\d{8}T000000Z/.test(when) && /달토끼정수/.test(when),
+      "새 기록이 나오는 날을 일정에 넣는다",
+      when.slice(0, 200),
+    );
     ok((await p.locator("#replay td .hit").count()) > 5, "매주 다시 물은 기록이 나온다");
     await p.getByRole("button", { name: "다르게 적힌 이름인지 찾아보기" }).click();
     await p.waitForFunction(() => /GenRank 기록 어디에도 없었어요/.test(document.getElementById("unknown").innerText));
@@ -300,6 +333,20 @@ try {
     );
     await p.goto(APP);
     ok((await p.locator("#past a").count()) >= 2, "지난번 대조가 첫 화면에 남는다");
+    await p.evaluate(() => {
+      const k = "matjanggu:past",
+        v = JSON.parse(localStorage.getItem(k));
+      v[0].week = "2026-12-20";
+      v[0].v = Object.fromEntries(Object.keys(v[0].v).map((n) => [n, "alone"]));
+      localStorage.setItem(k, JSON.stringify(v));
+    });
+    await p.reload();
+    await p.locator("#past .moved").waitFor();
+    ok(
+      /새 기록에서 달라졌어요: .*혼잣말 → 맞장구/.test(await p.locator("#past .moved").innerText()),
+      "다시 오면 새 기록에서 달라진 이름을 알려 준다",
+      await p.locator("#past .moved").innerText(),
+    );
     await p.getByRole("button", { name: "목록 지우기" }).click();
     ok(await p.locator("#history").isHidden(), "목록을 지울 수 있다");
     await ctx.close();
@@ -327,7 +374,7 @@ try {
     await p.getByRole("link", { name: "예시 결과 보기" }).focus();
     await p.keyboard.press("Enter");
     await p.waitForURL(/\/r\?/);
-    ok(/맞장구/.test(await p.locator("h1").textContent()), "한 번 눌러 예시 결과까지 간다");
+    ok(/남겨 두/.test(await p.locator("h1").textContent()), "한 번 눌러 예시 결과까지 간다");
     await p.goto(APP);
     await p.focus("#sample");
     await p.keyboard.press("Enter");
@@ -355,6 +402,7 @@ try {
 
   const PAGES = [
     "/",
+    `/c/products-home-water/b/${encodeURIComponent("달토끼정수")}`,
     "/c",
     "/c?q=%EA%B0%80%EC%A0%84",
     "/c/products-home-water?ai=claude",
@@ -465,6 +513,32 @@ try {
       /선크림’ 질문이 들어 있는 분야 1개/.test(await (await fetch(`${APP}/c?q=${encodeURIComponent("선크림")}`)).text()),
       "분야 찾기도 묻는 말로 찾는다",
     );
+    const map = await (await fetch(`${APP}/sitemap.xml`)).text(),
+      brand = `/c/products-home-water/b/${encodeURIComponent("달토끼정수")}`;
+    ok(map.includes(`${brand}</loc>`) && /q\/products-home-water-best<\/loc>/.test(map), "사이트맵에 분야, 질문, 브랜드가 있다");
+    const b = await (await fetch(APP + brand)).text();
+    ok(
+      /<title>달토끼정수, AI들은 얼마나 자주 추천하나 \(정수기\)/.test(b) &&
+        /og:image" content="[^"]*\/og\/b\/products-home-water\//.test(b) &&
+        /genrank\.com\/ko-kr\/e\//.test(b),
+      "브랜드마다 제목, 설명, 공유 그림이 있는 화면",
+    );
+    for (const u of [
+      "/og/home.png",
+      "/og/c/products-home-water.png",
+      `/og/b/products-home-water/${encodeURIComponent("달토끼정수")}.png`,
+      "/og/q/products-home-water/products-home-water-best.png",
+      `/og/r.png?c=products-home-water&b=${encodeURIComponent("달토끼정수")}`,
+    ]) {
+      const r = await fetch(APP + u),
+        n = (await r.arrayBuffer()).byteLength;
+      ok(
+        r.headers.get("content-type") === "image/png" && r.url.includes("/og/") && n > 8000,
+        `공유 그림 ${u.slice(0, 24)}`,
+        `${r.status} ${n}`,
+      );
+    }
+    ok((await fetch(`${APP}/c/products-home-water/b/no-such`)).status === 404, "없는 브랜드는 404");
     ok(
       (await fetch(`${APP}/c/no-such`)).status === 404 && (await fetch(`${APP}/c/products-home-water/q/no-such`)).status === 404,
       "없는 분야와 질문은 404",
@@ -479,7 +553,7 @@ try {
           await fetch(`${APP}/r?c=products-home-water&u=2&b=${encodeURIComponent("달토끼정수")}`)
         )
           .text()
-          .then((t) => (/이름 3개 가운데 1개에/.test(t) ? t : "")),
+          .then((t) => (/이름 3개 중 1개는/.test(t) ? t : "")),
       ),
       "공유받은 주소도 못 찾은 이름의 수를 말한다",
     );

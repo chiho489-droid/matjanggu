@@ -227,6 +227,9 @@ export interface Past {
   url: string;
   title: string;
   at: number;
+  /** 그때 본 기록의 주와, 이름마다의 판정. 새 기록이 나오면 달라진 이름을 알려 준다. */
+  week?: string;
+  v?: Record<string, string>;
 }
 const PAST = "matjanggu:past";
 export const past = (): Past[] => {

@@ -1,6 +1,8 @@
 import { aiTag } from "../ai.ts";
 import { OFTEN, VERDICT, type Judged, type Side, type Surface, type Verdict } from "../domain/verdict.ts";
 import type { History, Matrix, Question, Replay } from "../genrank.ts";
+import type { Weeks } from "../domain/repeat.ts";
+import { genrank } from "../links.ts";
 import { html, raw, type Raw } from "./html.ts";
 
 const n1 = (x: number): string => (Math.round(x * 10) / 10).toString();
@@ -29,6 +31,10 @@ export const rate = (s: Side | null): number | null => (s && s.asked > 0 ? s.sai
 
 /** "23개" 또는 "적어도 23개". 브랜드로 묶은 횟수는 겹칠 수 있어 정확히 말하지 않는다. */
 export const times = (n: number, least?: boolean, of = Infinity): string => `${least && n > 0 && n < of ? "적어도 " : ""}${n}개`;
+
+/** 왼쪽 북: 주마다 물은 기록이 있으면 몇 주나 말했나, 없으면 답 가운데 몇 개에 나왔나. 드럼은 절반에서 가장 크므로 반으로 줄여 넣는다. */
+export const leftRate = (w: Weeks | null, plain: number | null): number | null => (w ? w.said / w.of / 2 : plain);
+export const repeatText = (w: Weeks | null, ai: string | null): string => (w && ai ? `${ai} ${w.of}주 중 ${w.said}주, ` : "");
 
 export function verdictTag(v: Verdict): Raw {
   return html`<span class="tag tag-${v}">${VERDICT[v].word}</span>`;
@@ -117,7 +123,7 @@ export function replayBlock(
         },
       )}</tr>`,
   )}</tbody></table></div>
-<p class="note">숫자는 그 주의 답에서 이름이 나온 차례입니다. 빈칸은 나오지 않은 주예요.${have.size ? ` 붉은 줄은 ${whose}에 있는 이름입니다.` : ""}${alone ? "" : " 이 화면의 다른 횟수는 이 분야의 질문을 모두 합친 것이고, 이 표는 그중 질문 하나만 본 것입니다."} 그사이 검색 결과나 AI가 바뀐 영향도 들어 있어요. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다. GenRank가 매주 한 번씩 물은 기록이며, 이 질문에서 가장 자주 나온 이름 10개까지만 보고 제품 이름은 브랜드로 묶어서, 차례가 건너뛰기도 합니다.</p></section>`;
+${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[weeks[0]!]!, r.weeks[weeks.at(-1)!]!))}<p class="note">숫자는 그 주의 답에서 이름이 나온 차례입니다. 빈칸은 나오지 않은 주예요.${have.size ? ` 붉은 줄은 ${whose}에 있는 이름입니다.` : ""}${alone ? "" : " 이 화면의 다른 횟수는 이 분야의 질문을 모두 합친 것이고, 이 표는 그중 질문 하나만 본 것입니다."} 그사이 검색 결과나 AI가 바뀐 영향도 들어 있어요. GenRank가 묻는 AI의 판이 바뀌었으면 바뀐 뒤의 주만 셉니다. GenRank가 매주 한 번씩 물은 기록이며, 이 질문에서 가장 자주 나온 이름 10개까지만 보고 제품 이름은 브랜드로 묶어서, 차례가 건너뛰기도 합니다.</p></section>`;
 }
 
 /** 이름만으로는 무엇인지 알기 어려운 AI들 */
@@ -147,11 +153,26 @@ const mdShort = (d: string): string => {
   return m ? `${Number(m[1])}/${Number(m[2])}` : "";
 };
 
-/** GenRank.com에 있는 같은 분야 화면 */
-export const genrankUrl = (key: string): string => `https://www.genrank.com/ko-kr/c/${encodeURIComponent(key)}`;
+/** "12월 6일~27일 주" */
+export function span(from: string | null, to: string | null): string {
+  if (!to) return "";
+  if (!from || from === to) return `${md(to)} 주`;
+  return from.slice(0, 7) === to.slice(0, 7) ? `${md(from)}~${Number(to.slice(8, 10))}일 주` : `${md(from)}~${md(to)} 주`;
+}
+
+/** 숫자가 온 GenRank 화면과 잰 주. 숫자가 나오는 곳마다 붙인다. */
+export const from = (href: string, what: string, when: string): Raw =>
+  html`<p class="from">출처: <a href="${href}" rel="noopener" target="_blank">GenRank.com의 ${what}</a>${when ? html`, ${when} 측정` : ""}</p>`;
+
+/** 주마다 한 칸: 그 주의 답에 이름이 나왔으면 채운다. */
+export function dots(w: Weeks): Raw {
+  return raw(
+    `<svg class="dots" viewBox="0 0 ${w.of * 11} 10" width="${w.of * 11}" height="10" aria-hidden="true" focusable="false">${w.hit.map((x, i) => `<circle class="${x ? "on" : "off"}" cx="${i * 11 + 5}" cy="5" r="3.6"/>`).join("")}</svg>`,
+  );
+}
 
 export function basis(o: { from: string | null; to: string | null; old: boolean; key: string }): Raw {
-  return html`<p class="basis">${o.old ? html`<b>지난 자료입니다.</b> 새 주 자료를 받는 중이라 ` : ""}${o.from && o.to && o.from !== o.to ? html`${md(o.from)} 주부터 ${md(o.to)} 주까지` : html`${md(o.to)} 주에`} 받은 AI들의 답을 센 것입니다. 제품을 브랜드로 묶은 것은 맞장구가 했습니다. <b>출처: GenRank.com</b> <a href="${genrankUrl(o.key)}" rel="noopener">GenRank에서 이 분야 보기</a></p>`;
+  return html`<p class="basis">${o.old ? html`<b>지난 자료입니다.</b> 새 주 자료를 받는 중이라 ` : ""}${o.from && o.to && o.from !== o.to ? html`${md(o.from)} 주부터 ${md(o.to)} 주까지` : html`${md(o.to)} 주에`} 받은 AI들의 답을 센 것입니다. 제품을 브랜드로 묶은 것은 맞장구가 했습니다. <b>출처: GenRank.com</b> <a href="${genrank.category(o.key)}" rel="noopener">GenRank에서 이 분야 보기</a></p>`;
 }
 
 export const WHY: Record<string, { title: string; body: string }> = {

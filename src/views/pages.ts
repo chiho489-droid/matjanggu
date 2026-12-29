@@ -4,7 +4,8 @@ import { AGREE_AIS, AGREE_ANSWERS, VERDICT, type Verdict } from "../domain/verdi
 import { norm } from "../domain/names.ts";
 import type { Status } from "../librarian.ts";
 import { html, raw, esc, type Raw } from "./html.ts";
-import { drum, md, verdictTag, WHY } from "./parts.ts";
+import { drum, md, verdictTag, WHY, from, span } from "./parts.ts";
+import { genrank } from "../links.ts";
 
 /** 답 원문. 굵은 글씨와 제목 표시만 풀고, 순위에 든 이름은 도드라지게 한다. 원문은 모두 글자로 다룬다. */
 export function answerText(text: string, names: string[]): Raw {
@@ -32,7 +33,7 @@ export function answerText(text: string, names: string[]): Raw {
 }
 
 export function answersBody(item: CatalogItem, a: Answers, old: boolean): Raw {
-  return html`<section class="wrap head"><p class="crumb"><a href="/c/${item.key}">${item.name}</a></p><h1>${a.question}</h1><p class="lead">같은 질문에 AI ${a.answers.length}곳이 이렇게 답했습니다.${a.silent.length ? ` ${a.silent.map((x) => aiTag(x).short).join(", ")}에서는 답을 받지 못했습니다.` : ""}</p><p class="basis">${old ? html`<b>지난 자료입니다.</b> ` : ""}${md(a.week)} 주에 물은 답 원문입니다. <b>출처: GenRank.com</b></p></section>
+  return html`<section class="wrap head"><p class="crumb"><a href="/c/${item.key}">${item.name}</a></p><h1>${a.question}</h1><p class="lead">같은 질문에 AI ${a.answers.length}곳이 이렇게 답했습니다.${a.silent.length ? ` ${a.silent.map((x) => aiTag(x).short).join(", ")}에서는 답을 받지 못했습니다.` : ""}</p><p class="basis">${old ? html`<b>지난 자료입니다.</b> ` : ""}${md(a.week)} 주에 물은 답 원문입니다.</p>${from(genrank.question(a.slug), "이 질문의 답 원문", span(a.week, a.week))}<p><a class="go go-a" href="/?topic=${encodeURIComponent(item.name)}#tool">내가 받은 답으로 가려내기</a></p></section>
 <section class="wrap"><ul class="answers">${a.answers.map(
     (x) =>
       html`<li><h2>${aiTag(x.ai).short}</h2><p class="order">${x.names.length ? html`말한 차례: ${x.names.slice(0, 8).map((n, i) => html`${i ? ", " : ""}<b>${n.name}</b>`)}` : "브랜드 이름을 말하지 않았어요."}</p><details><summary>답 전체 읽기</summary><div class="raw">${answerText(
@@ -84,7 +85,7 @@ ${row("alone", 0.35, 0.01, "다른 AI 가운데 많아야 한 곳만 말했을 �
 ${row("rare", 0, 0.01, "내가 쓴 AI의 지난 답에는 없고, 다른 AI도 많아야 한 곳만 말했을 때입니다.")}
 ${row("silent", 0, 0, "GenRank 순위에는 있지만 이 기간 답에는 나오지 않았을 때입니다.")}</ul></section>
 <section class="wrap two"><div><h2>자료는 어디서 오나</h2><p>모든 횟수와 순위, 답 원문, 참고한 곳은 <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a>이 매주 재서 공개한 것입니다. 이 숫자를 고치거나 순위를 다시 매기지 않습니다. 맞장구가 하는 일은 두 가지입니다. 제품 이름을 브랜드로 묶고, 묶음마다 맞장구, 엇박, 혼잣말 같은 이름을 붙입니다.</p><p>GenRank의 이름 목록에는 ‘코웨이’와 ‘코웨이 아이콘 얼음정수기 미니’가 따로 있습니다. 제품 이름은 답마다 조금씩 달라서, 앞에 같은 브랜드가 적힌 이름을 하나로 묶어 대조합니다. 한 답에 같은 브랜드의 제품이 둘 나올 수 있으므로 횟수를 더하지 않고, 묶음에서 가장 큰 횟수를 ‘적어도’라고 적습니다. 병원과 학원처럼 물건이 아닌 분야는 거의 묶지 않습니다.</p><p>무엇을 물었는지 고르면 그 질문을 4주 동안 물어 받은 답만으로 판정합니다. 한 질문은 AI마다 답이 네 개뿐이라 우연히 빠질 수 있으므로, 분야 전체로는 다른 AI 두 곳 이상이 말하는 이름이면 ‘혼잣말’이라고 하지 않고 ‘엇박’으로 둡니다. 고르지 않으면 분야의 질문을 모두 합쳐 셉니다.</p><p>한 분야의 답에는 여러 질문이 섞여 있습니다. 가격을 묻는 질문과 성능을 묻는 질문의 답이 다르므로, 가장 자주 나오는 이름도 답 다섯 개 중 하나쯤에 나옵니다. 판정 기준은 이 점을 보고 정했습니다.</p><p>새 주의 측정이 끝나면 자료를 새로 받습니다. ${s.edition ? html`지금은 <b>${md(s.edition)} 주</b> 자료를 씁니다.` : "지금은 아직 받은 자료가 없습니다."}</p><p>순위를 주별로 이을 때는 재는 방법이 같은 주만 잇습니다. AI가 답을 내지 않은 때는 세지 않아서, 받은 답의 수는 AI마다 다를 수 있습니다.</p><p>판정은 AI가 말한 횟수일 뿐, 회사나 제품의 평가가 아닙니다. 네이버와 구글의 AI는 두세 가지씩 들어 있어서, AI 여러 곳이 말했다고 여러 회사가 말했다는 뜻은 아닙니다.</p><p>브랜드로 묶어 대조합니다. 어느 모델인지, 값과 조건은 보지 않습니다.</p><p>‘상위 이름에 없음’은 그 분야의 상위 50개 이름과 맞춰 본 결과입니다. 이름이 다르게 적히면 못 찾을 수 있어요. 가짜라는 뜻이 아닙니다.</p><p>이름이 잘못 묶였거나 고칠 것이 있으면 <a href="https://github.com/chiho489-droid/matjanggu/issues" rel="noopener">여기에 알려 주세요</a>. GenRank의 측정 자체에 대한 정정은 <a href="https://www.genrank.com/governance#corrections" rel="noopener">GenRank.com</a>이 받습니다.</p></div>
-<div><h2>붙여 넣은 글은 어디로 가나</h2><p>붙여 넣은 글은 어디로도 보내지 않습니다. 이름 찾기는 이 기기의 브라우저 안에서 합니다. 결과를 만들려고 서버에 보내는 것은 분야와, 기록에 이미 있는 브랜드의 이름표뿐입니다. 직접 적은 분야 이름이 목록에 없으면 그 말로 GenRank에서 분야를 찾아봅니다. 기록에 없는 이름은 주소의 # 뒤에만 남고, 이 부분은 서버로 전송되지 않습니다. 서버는 그 수만 압니다.</p><p>‘다르게 적힌 이름인지 찾아보기’를 누르면 그 이름 하나만 GenRank에 물어봅니다. 지난번에 대조한 목록은 이 기기에만 저장되고 언제든 지울 수 있어요. 광고나 방문 추적은 없습니다.</p></div></section>
+<div><h2>붙여 넣은 글은 어디로 가나</h2><p>붙여 넣은 글은 어디로도 보내지 않습니다. 이름 찾기는 이 기기의 브라우저 안에서 합니다. 결과를 만들려고 서버에 보내는 것은 분야와, 기록에 이미 있는 브랜드의 이름표뿐입니다. 직접 적은 분야 이름이 목록에 없으면 그 말로 GenRank에서 분야를 찾아봅니다. 기록에 없는 이름은 주소의 # 뒤에만 남고, 이 부분은 서버로 전송되지 않습니다. 서버는 그 수만 압니다.</p><p>‘ChatGPT에서 이어 묻기’ 같은 단추를 누르면, 되물을 말이 그 AI의 새 대화에 들어갑니다. ‘값 알아보기’를 누르면 그 이름이 네이버 검색으로 갑니다. 누르기 전에는 어디로도 가지 않습니다.</p><p>‘다르게 적힌 이름인지 찾아보기’를 누르면 그 이름 하나만 GenRank에 물어봅니다. 지난번에 대조한 목록은 이 기기에만 저장되고 언제든 지울 수 있어요. 광고나 방문 추적은 없습니다.</p></div></section>
 <section class="wrap"><h2>믿어도 되는 만큼만</h2><p>AI가 자주 말하는 이름은 널리 알려진 이름일 가능성이 큽니다. 품질, 가격, 나에게 맞는지는 따로 확인해야 합니다. 혼잣말이라고 나쁜 제품도 아닙니다. 작은 가게나 새 제품은 원래 덜 나옵니다. 병원, 금융, 법률처럼 되돌리기 어려운 선택은 전문가와 공식 자료로 확인하세요.</p></section>`;
 }
 

@@ -1,7 +1,9 @@
-import { aiTag, withGa } from "../ai.ts";
+import { aiTag } from "../ai.ts";
 import type { Front } from "../shelf.ts";
 import { html, raw, type Raw } from "./html.ts";
-import { drum, md, rate, replayBlock, times, verdictTag, WHY } from "./parts.ts";
+import { everyWeek, weeksOf } from "../domain/repeat.ts";
+import { genrank } from "../links.ts";
+import { drum, from, leftRate, md, rate, repeatText, replayBlock, span, verdictTag, WHY } from "./parts.ts";
 
 /** 첫 화면의 큰 장구. 붙여 넣는 칸이 왼쪽 북면을 덮는다. */
 const bigDrum = raw(`<svg class="hero-drum" viewBox="0 0 560 380" aria-hidden="true" focusable="false">
@@ -15,8 +17,8 @@ const demoHref = (d: NonNullable<Front["demo"]>): string =>
   `/r?c=${encodeURIComponent(d.key)}${d.surface < 0 ? "" : `&ai=${encodeURIComponent(aiTag(d.ai).tag)}`}&b=${d.rows.map((r) => encodeURIComponent(r.ref)).join(",")}&q=${encodeURIComponent(d.slug)}`;
 
 export function homeBand(f: Front): Raw {
-  return html`<section class="hero"><div class="wrap hero-grid"><div class="hero-say"><h1>내 AI가 골라 준 이름,<br>다른 AI도 맞장구칠까?</h1>
-<p>AI에게 받은 추천 답을 붙여 넣으세요. GenRank.com이 매주 AI ${f.surfaces.length ? `${f.surfaces.length}곳` : "여러 곳"}에 물어 모은 지난 4주의 답과 이름마다 대조해 드려요.</p>${bigDrum}<p class="hero-labels" aria-hidden="true"><span>내 AI</span><span>다른 AI들</span></p></div>
+  return html`<section class="hero"><div class="wrap hero-grid"><div class="hero-say"><h1>AI가 골라 준 그 물건,<br>다음 주에도 추천할까?</h1>
+<p>사기 전에 AI의 추천 답을 붙여 넣으세요. 늘 나오는 이름과 이번에만 나온 이름을 가려 드리고, 값 알아보기와 다시 묻기까지 이어 드려요.</p>${factBlock(f.demo)}${bigDrum}<p class="hero-labels" aria-hidden="true"><span>내 AI가 주마다 말한 정도</span><span>다른 AI들이 말한 정도</span></p></div>
 <form id="tool" class="tool" novalidate>
 <label for="answer">AI가 추천해 준 답</label>
 <textarea id="answer" name="answer" rows="7" maxlength="20000" placeholder="ChatGPT, Gemini 같은 AI에게 받은 답을 그대로 붙여 넣으세요."></textarea>
@@ -27,26 +29,29 @@ export function homeBand(f: Front): Raw {
     },
   )}</select></div>
 <div><label for="topic">무엇에 대한 답인가요?</label><input id="topic" name="topic" list="topics" autocomplete="off" placeholder="비워 두면 알아서 찾아요"><datalist id="topics"></datalist></div></div>
-<div class="two-go"><button class="go" type="submit">대조하기</button>${f.demo ? html`<a class="go go-b" href="${demoHref(f.demo)}">예시 결과 보기</a>` : ""}</div>
-<p class="tool-foot"><span>브랜드로 묶어 대조해요. 글은 이 기기 안에서만 읽어요.</span>${f.demo ? html`<button class="link" type="button" id="sample">예시 답을 칸에 넣기</button>` : ""}</p>
+<div class="two-go"><button class="go" type="submit">이름 가려내기</button>${f.demo ? html`<a class="go go-b" href="${demoHref(f.demo)}">예시 결과 보기</a>` : ""}</div>
+<p class="tool-foot"><span>글은 이 기기 안에서만 읽어요.</span>${f.demo ? html`<button class="link" type="button" id="sample">예시 답을 칸에 넣기</button>` : ""}</p>
 <p id="say" class="say" role="status" aria-live="polite"></p><div id="choices" class="choices" hidden></div><div id="read" class="read" hidden></div>
 <noscript><p class="say">대조하려면 자바스크립트가 필요합니다. <a href="/c">분야별 기록</a>은 그대로 볼 수 있어요.</p></noscript>
 </form></div></section>`;
+}
+
+/** 이 서비스를 열자마자 알게 되는 사실 하나. 같은 질문을 매주 다시 물은 실제 기록이다. */
+function factBlock(d: Front["demo"]): Raw {
+  const w = d && everyWeek(d.replay, d.surfaces[d.surface]?.id);
+  if (!d || !w || w.names.length === w.seen) return html``;
+  return html`<p class="fact"><b>${aiTag(d.ai).short}에게 “${d.question}”를 ${w.of}주 동안 매주 물었더니, 매번 나온 이름은 ${w.seen}개 중 ${w.names.length ? `${w.names.length}개뿐` : "하나도 없었"}${w.names.length ? "이었어요" : "어요"}.</b> <a href="${genrank.question(d.slug)}" rel="noopener" target="_blank">GenRank 기록</a>, ${span(w.from, w.to)}</p>`;
 }
 
 /** AI 답 하나를 대조해 보인다. 붙여 넣기 전에 무엇을 얻는지 알 수 있게. */
 function demoBlock(d: NonNullable<Front["demo"]>, mock: boolean): Raw {
   const ai = aiTag(d.ai),
     n = d.rows.length;
-  const agree = d.rows.filter((r) => r.j.verdict === "agree").length,
-    split = d.rows.filter((r) => r.j.verdict === "split").length;
-  const title =
-    agree === n
-      ? `${withGa(ai.short)} 말한 ${n}개는 다른 AI도 함께 말했어요`
-      : `${withGa(ai.short)} 말한 ${n}개 가운데 ${agree}개는 다른 AI도 함께 말했어요${split ? `. ${split}개는 말이 갈렸고요` : ""}`;
-  return html`<section class="wrap"><h2>${title}</h2><p class="lead">“${d.question}”라고 물어 받은 ${mock ? "(지어낸)" : "실제"} 답 하나를, 같은 질문을 4주 동안 물은 기록과 대조한 예입니다.</p>
-<ul class="mini mini-wide">${d.rows.map((r) => html`<li>${drum(rate(r.j.mine), rate(r.j.others))}<span><b>${r.name} ${verdictTag(r.j.verdict)}</b><span>${r.j.mine?.asked ? `${ai.short} 답 ${r.j.mine.asked}개 중 ${times(r.j.mine.said, r.least, r.j.mine.asked)}, ` : ""}다른 AI 답 ${r.j.others.asked}개 중 ${times(r.j.others.said, r.least, r.j.others.asked)}</span></span></li>`)}</ul>
-<p class="note">왼쪽 북은 ${ai.short}, 오른쪽 북은 다른 AI들. 북이 클수록 자주 말한 이름이에요. AI가 말한 횟수일 뿐, 회사나 제품의 평가가 아닙니다.</p><p><a class="go go-a go-b" href="${demoHref(d)}">이 대조 결과 모두 보기</a></p></section>`;
+  const agree = d.rows.filter((r) => r.j.verdict === "agree").length;
+  const title = agree === n ? `이 답에서는 ${n}개를 모두 남겨요` : `이 답에서는 ${agree}개를 남기고, ${n - agree}개를 다시 물어요`;
+  return html`<section class="wrap"><h2>${title}</h2><p class="lead">“${d.question}”라고 물어 받은 ${mock ? "(지어낸)" : "실제"} 답 하나를 가려낸 예입니다.</p>
+<ul class="mini mini-wide">${d.rows.map((r) => html`<li>${drum(leftRate(weeksOf(d.replay, d.surfaces[d.surface]?.id, r.ref), rate(r.j.mine)), rate(r.j.others))}<span><b>${r.name} ${verdictTag(r.j.verdict)}</b><span>${repeatText(weeksOf(d.replay, d.surfaces[d.surface]?.id, r.ref), ai.short)}다른 AI ${r.j.others.aisAsked}곳 중 ${r.j.others.ais}곳</span></span></li>`)}</ul>${from(genrank.question(d.slug), "이 질문 기록", span(d.from, d.to))}
+<p class="note">왼쪽 북은 ${ai.short}가 주마다 말한 정도, 오른쪽 북은 다른 AI들이 말한 정도예요. AI가 말한 횟수일 뿐, 회사나 제품의 평가가 아닙니다.</p><p><a class="go go-a go-b" href="${demoHref(d)}">이 결과에서 이어 하기</a></p></section>`;
 }
 
 /**
@@ -79,7 +84,7 @@ function drawBlock(d: NonNullable<Front["demo"]>): Raw {
 
 export function homeBody(f: Front, mock: boolean): Raw {
   const d = f.demo;
-  return html`<section class="wrap" id="history" hidden><h2>지난번에 대조한 답</h2><ul class="past" id="past"></ul></section>
+  return html`<section class="wrap" id="history" data-edition="${f.status.edition ?? ""}" hidden><h2>지난번에 가려낸 이름</h2><ul class="past" id="past"></ul></section>
 ${
   d
     ? html`${drawBlock(d)}${demoBlock(d, mock)}<div class="wrap folds"><details><summary>주마다 나온 이름을 표로 모두 보기</summary>${replayBlock(d.replay, d, d.surface < 0 ? null : d.surface, d.replay ? [{ slug: d.replay.slug, text: d.question }] : [], new Set(d.rows.map((r) => r.ref)), () => "", "위의 답", true)}</details></div>`

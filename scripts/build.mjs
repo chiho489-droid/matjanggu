@@ -21,7 +21,7 @@ for (const f of await readdir(new URL("woff2-dynamic-subset/", pre)))
 
 // 제목 글꼴: 정해진 제목에 쓰는 글자만 담는다(Bagel Fat One, SIL OFL 1.1)
 const said =
-  "맞장구 내 AI가 골라 준 이름, 다른 AI도 맞장구칠까? 기록과 겹치는 이름이 없어요 이 이름에는 다른 AI가 맞장구치지 않아요 가운데 맞장구친 이름은 모두에 개에 맞장구쳐요 다시 물었더니 남고 빠졌어요 물어도 그대로예요 남은 이름이 0123456789 .,?!:";
+  "맞장구 AI가 골라 준 그 물건, 다음 주에도 추천할까? 기록과 겹치는 이름이 없어요 이 이름은 남겨 두고 값을 알아보세요 모두 견줘 중 개는 한 번 더 물어보세요 물어보고 정하세요 가끔만 나오는 이름이에요 나와요 다시 물었더니 남고 빠졌어요 물어도 그대로예요 남은 0123456789 .,?!:";
 await writeFile(
   at("public/fonts/display.woff2"),
   await subsetFont(await readFile(at("node_modules/@expo-google-fonts/bagel-fat-one/400Regular/BagelFatOne_400Regular.ttf")), said, {
@@ -29,6 +29,16 @@ await writeFile(
   }),
 );
 await writeFile(at("public/fonts.css"), css);
+// 공유 그림에 쓰는 글꼴: 자주 쓰는 한글 2,350자와 로마자(KS X 1001)
+const common = Array.from({ length: 25 * 94 }, (_, i) =>
+  new TextDecoder("euc-kr").decode(new Uint8Array([0xb0 + Math.floor(i / 94), 0xa1 + (i % 94)])),
+).join("");
+const plain = `${common}${String.fromCharCode(...Array.from({ length: 95 }, (_, i) => i + 32))}“”‘’…·~–—×°+%`;
+for (const [from, to] of [
+  ["node_modules/pretendard/dist/public/static/alternative/Pretendard-Bold.ttf", "card-text"],
+  ["node_modules/@expo-google-fonts/bagel-fat-one/400Regular/BagelFatOne_400Regular.ttf", "card-title"],
+])
+  await writeFile(at(`public/fonts/${to}.ttf`), await subsetFont(await readFile(at(from)), plain, { targetFormat: "truetype" }));
 
 const style = await build({ entryPoints: [fileURLToPath(at("client/style.css"))], minify: true, write: false });
 await writeFile(
@@ -93,7 +103,10 @@ await writeFile(
   at("public/offline.html"),
   `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>인터넷 연결이 없어요 | 맞장구</title><link rel="stylesheet" href="/style.css"></head><body><header class="top"><a class="logo" href="/">맞장구</a></header><main><section class="wrap head"><h1>인터넷 연결이 없어요</h1><p class="lead">한 번 열어 본 분야와 결과는 연결이 없어도 다시 볼 수 있어요. 처음 보는 화면은 연결한 뒤에 열어 주세요.</p><p><a class="go go-a" href="/">첫 화면으로</a></p></section></main></body></html>`,
 );
-await writeFile(at("public/robots.txt"), "User-agent: *\nDisallow: /api/\nDisallow: /r\nAllow: /\n");
+await writeFile(
+  at("public/robots.txt"),
+  "User-agent: *\nDisallow: /api/\nDisallow: /r\nAllow: /\n\nSitemap: https://matjanggu.matjanggu.workers.dev/sitemap.xml\n",
+);
 await writeFile(
   at("public/_headers"),
   `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`,

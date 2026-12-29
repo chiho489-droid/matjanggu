@@ -17,6 +17,8 @@ import {
   Told,
 } from "./common.ts";
 import { confirmNames } from "./confirm.ts";
+import { eul } from "../src/domain/josa.ts";
+import { CHATS } from "../src/links.ts";
 
 const ask = $<HTMLTextAreaElement>("reask"),
   box = $("unknown"),
@@ -243,6 +245,34 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("button[data-copy
     }
   });
 }
+/** 지금 본 판정을 적어 둔다. 다음에 왔을 때 새 기록과 견준다. */
+function seenNow(): { week?: string; v?: Record<string, string> } {
+  const line = $("lineup"),
+    week = line?.dataset["week"];
+  if (!line || !week) return {};
+  return { week, v: JSON.parse(line.dataset["v"] ?? "{}") as Record<string, string> };
+}
+/** 새 대화에는 앞의 답이 없으므로, 무엇을 추천받았는지부터 적어 준다. */
+function fresh(prompt: string): string {
+  const names = [...document.querySelectorAll("#lineup > li > b")].map((b) => b.firstChild?.textContent?.trim() ?? "").filter(Boolean);
+  const [, ...rest] = prompt.split("\n");
+  return [
+    `다른 대화에서 '${ask?.dataset["topic"] ?? ""}' 추천으로 ${eul(names.join(", "))} 받았어. 사기 전에 다시 확인하고 싶으니 아래 순서로 답해 줘.`,
+    ...rest,
+  ].join("\n");
+}
+for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-chat]"))
+  a.addEventListener("click", (ev) => {
+    const chat = CHATS.find((c) => c.tag === a.dataset["chat"])!;
+    ev.preventDefault();
+    void copy(fresh(ask!.value));
+    window.open(chat.open(fresh(ask!.value)), "_blank", "noopener");
+    say(
+      chat.fills
+        ? `${chat.name}의 새 대화에 되물을 말을 넣었어요. 새 답을 받으면 아래 ‘새 답을 받았다면’에 넣어 주세요.`
+        : `되물을 말을 복사했어요. ${chat.name}에 붙여 넣어 주세요.`,
+    );
+  });
 const again = $<HTMLFormElement>("again");
 again?.addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -318,6 +348,6 @@ if (mine && mine.refs === refsNow().join(",")) {
     const p = new URL(u, location.origin).searchParams;
     return `${p.get("c")}|${p.get("b")}|${p.get("p")}`;
   };
-  savePast([{ url, title: document.title, at: Date.now() }, ...past().filter((p) => id(p.url) !== id(url))]);
+  savePast([{ url, title: document.title, at: Date.now(), ...seenNow() }, ...past().filter((p) => id(p.url) !== id(url))]);
 }
 serviceWorker();
