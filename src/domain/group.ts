@@ -57,7 +57,9 @@ export function groupReplay(r: Replay, find: Find): Replay {
         have = order[t];
       order[t] = have ? o.map((v, i) => best(v, have[i] ?? null)) : o;
     }
-    by[ai] = { asked: x.asked, order };
+    // 자주 나온 이름이 하나도 없는 주는, 답에 이름이 있어도 뽑히지 않은 것일 수 있다. '안 나왔다'고 하지 않고 빼 둔다.
+    const got = Object.values(order);
+    by[ai] = { asked: x.asked.map((asked, w) => asked && got.some((o) => o[w] !== null && o[w] !== undefined)), order };
   }
   return { ...r, names: [...new Map([...to.values()].map((n) => [n.ref, n])).values()], by };
 }

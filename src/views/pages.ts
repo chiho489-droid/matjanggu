@@ -84,10 +84,10 @@ export function aboutBody(s: Status, proof: Proof | null): Raw {
   return html`<section class="wrap head"><h1>어떻게 세나, 정말 맞나</h1><p class="lead">AI에게 한 번 물어 받은 답은 제비 한 번 뽑기와 비슷합니다. 다시 물으면 다른 이름이 나오기도 합니다. 맞장구는 그 답 하나를, 같은 질문을 매주 다시 물은 기록과 맞대어 봅니다.</p></section>
 <section class="wrap"><h2>네 가지로 가려요</h2><p class="lead">내가 쓴 AI에 같은 질문을 매주 물은 기록에서, 그 이름이 나온 주를 셉니다.</p><ul class="rules">
 ${row("steady", 0.5, 0.4, "7주를 물었으면 6주 이상에 나온 이름이에요. 남겨 둘 이름으로 봅니다.")}
-${row("comes", 0.24, 0.3, "그 사이의 이름이에요. 이번 답에 나온 것이 우연일 수 있어서 한 번 더 묻습니다.")}
+${row("comes", 0.24, 0.3, "7주를 물었으면 2주에서 5주에 나온 이름이에요. 이번 답에 나온 것이 우연일 수 있어서 한 번 더 묻습니다.")}
 ${row("once", 0.07, 0.1, "7주를 물었으면 1주에만 나온 이름이에요.")}
 ${row("first", 0, 0.05, "그 AI가 이 질문에 처음 말한 이름이에요. 새로 나온 것일 수도, 잘못 말한 것일 수도 있어요.")}</ul>
-<p>왼쪽 북은 내 AI가 거듭 말한 만큼, 오른쪽 북은 다른 AI들이 말한 만큼 커집니다. 판정은 왼쪽 북으로만 하고, 오른쪽은 참고로 보여 드려요.</p></section>
+<p class="after">왼쪽 북은 내 AI가 거듭 말한 만큼, 오른쪽 북은 다른 AI들이 말한 만큼 커집니다. 판정은 왼쪽 북으로만 하고, 오른쪽은 참고로 보여 드려요.</p></section>
 <section class="wrap" id="proof"><h2>정말 다음 주에도 나왔나</h2>${
     proof
       ? html`<p class="lead">${md(proof.week)} 주의 답을 가려 두고 ${md(proof.until)} 주까지의 기록만으로 이름을 나눈 다음, 가려 둔 답에 그 이름이 나왔는지 맞춰 봤습니다. 질문 ${proof.questions}개를 AI마다 따로 셌어요.</p>${proofBlock(proof, true)}<p>GenRank.com의 주별 기록으로 <b>맞장구가 셈한 값</b>이고, GenRank의 측정 결과가 아닙니다. 새 주의 기록이 나올 때마다 다시 셈합니다. 질문마다 자주 나온 이름 열 개까지만 기록이 있어서, 거의 나오지 않는 이름은 이 셈에 덜 들어 있습니다. 앞으로도 꼭 그렇다는 뜻은 아닙니다.</p>${from("https://www.genrank.com/ko-kr", "주별 기록", span(proof.week, proof.week))}`

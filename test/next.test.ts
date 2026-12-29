@@ -5,6 +5,7 @@ import { everyWeek, weeksOf } from "../src/domain/repeat.ts";
 import { eul, neun, quoteEul } from "../src/domain/josa.ts";
 import { markOf, tallyOf, tallyText } from "../src/domain/again.ts";
 import { ofTen, prove } from "../src/domain/proof.ts";
+import { groupReplay } from "../src/domain/group.ts";
 import { toReplay } from "../src/genrank.ts";
 import { ics, nextMonday } from "../src/ics.ts";
 import { priceLink } from "../src/links.ts";
@@ -140,7 +141,7 @@ test("자주 나온 이름이 하나도 뽑히지 않은 주는 물은 주에서
     entities: [{ id: "1", slug: "a", name: "a" }],
     points: [p("2026-12-13", true), p("2026-12-20", false), p("2026-12-27", true)],
   });
-  assert.deepEqual(r.by["m"]!.asked, [true, false, true]);
+  assert.deepEqual(groupReplay(r, (n) => n as never).by["m"]!.asked, [true, false, true]);
 });
 test("살 날까지 매주 알리는 일정", () => {
   const o = { topic: "유모차", names: [], url: "https://x.test/r", edition: "2026-12-27", now: Date.parse("2026-12-30T00:00:00Z") };

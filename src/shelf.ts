@@ -75,7 +75,7 @@ export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "sha
 export type Reply<T> = { ok: true; data: T } | Miss;
 
 /** 검산하는 규칙을 고치면 올린다. */
-const LOOK_AT_PROOF = 1;
+const LOOK_AT_PROOF = 2;
 const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
 
 export class Shelf extends DurableObject<Env> {
@@ -202,7 +202,8 @@ export class Shelf extends DurableObject<Env> {
     if (proof) this.kv.set("proof", { mark, proof });
   }
   private proof(): Proof | null {
-    return this.kv.get<{ proof: Proof }>("proof")?.proof ?? null;
+    const have = this.kv.get<{ mark: string; proof: Proof }>("proof");
+    return have?.mark.startsWith(`${LOOK_AT_PROOF}:`) ? have.proof : null;
   }
 
   /**

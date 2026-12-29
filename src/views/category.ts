@@ -89,9 +89,10 @@ export function categoryLine(v: CategoryView, m: Matrix): string {
 function steadyFirst(v: CategoryView, m: Matrix): Raw {
   const r = v.bundle.replay,
     rows = poolRows(r, m).slice(0, 8),
+    steadyCount = rows.filter((x) => x.mark === "steady").length,
     text = v.bundle.questions?.list.find((q) => q.slug === r?.slug)?.text;
   if (!r || !rows.length) return html``;
-  return html`<section class="wrap" id="steady"><h2>다음 주에도 나올 만한 이름</h2><p class="lead">${text ? html`“${text}”를 ` : ""}AI ${m.surfaces.filter((s) => r.by[s.id]).length}곳에 매주 물어 받은 답을 모두 모아, 거듭 나온 차례로 적었어요.${v.proof ? ` 지난 기록으로 맞춰 보니 ${proofLine(v.proof)}` : ""}</p><ul class="again again-names">${rows.map((x) => html`<li><b><a href="/c/${v.item.key}/b/${encodeURIComponent(x.ref)}">${x.name}</a></b>${markTag(x.mark)}<span>${tallyText(x.t, null)}</span></li>`)}</ul>${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[0] ?? null, r.weeks.at(-1) ?? null))}</section>`;
+  return html`<section class="wrap" id="steady"><h2>${steadyCount ? `다음 주에도 나올 만한 이름은 ${steadyCount}개예요` : "늘 나오는 이름은 없고, 모두 드나들어요"}</h2><p class="lead">${text ? html`“${text}”를 ` : ""}AI ${m.surfaces.filter((s) => r.by[s.id]).length}곳에 매주 물어 받은 답을 모두 모아, 거듭 나온 차례로 적었어요.${v.proof ? ` 지난 기록으로 맞춰 보니 ${proofLine(v.proof)}` : ""}</p><ul class="again again-names">${rows.map((x) => html`<li><b><a href="/c/${v.item.key}/b/${encodeURIComponent(x.ref)}">${x.name}</a></b>${markTag(x.mark)}<span>${tallyText(x.t, null)}</span></li>`)}</ul>${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[0] ?? null, r.weeks.at(-1) ?? null))}</section>`;
 }
 
 export function categoryBody(v: CategoryView, m: Matrix, old: boolean, mine: number | null): Raw {
@@ -107,20 +108,21 @@ export function categoryBody(v: CategoryView, m: Matrix, old: boolean, mine: num
 <p class="lead">AI들이 지난 4주에 말한 상위 이름 ${names}개${all.length < names ? `를 ${all.length}개로 묶어 보면, 그` : ""} 가운데 <b>${wide}개</b>는 AI ${m.asked.filter((n) => n > 0).length}곳 중 ${need}곳 이상이 말했습니다.</p>${basis({ from: m.from, to: m.to, old, key: v.item.key })}
 <p><a class="go go-a" href="/?topic=${encodeURIComponent(v.item.name)}#tool">내가 받은 답에서 가려내기</a></p></section>
 ${steadyFirst(v, m)}
-<section class="wrap" id="mine"><h2>한 AI에게만 묻는다면</h2>${aiPicker(m, key, mine)}${mine === null ? html`<p class="lead">쓰는 AI를 고르면, 그 AI만 썼을 때 놓치는 이름과 그 AI만 말하는 이름을 보여 드려요.</p>` : mineBlock(m, key, mine)}</section>
 ${replayBlock(v.bundle.replay, m, mine, v.bundle.questions?.list ?? [], new Set(), (slug) => `/c/${key}?${mine === null ? "" : `ai=${encodeURIComponent(aiTag(m.surfaces[mine]!.name).tag)}&`}q=${encodeURIComponent(slug)}`)}
-<section class="wrap"><h2>이름마다, AI마다</h2>${markKey}<div class="scroll" tabindex="0" role="region" aria-label="이름과 AI별 답변 횟수 표"><table class="grid"><thead><tr><th scope="col">이름</th>${m.surfaces.map((s, i) => html`<th scope="col" class="${i === mine ? "is-mine" : ""}">${aiTag(s.name).short}</th>`)}</tr></thead><tbody>${rows.map((b) => html`<tr><th scope="row"><a href="/c/${key}/b/${encodeURIComponent(b.ref)}">${b.name}</a><small>${b.j.others.aisAsked}곳 중 ${b.j.others.ais}곳${(b.members?.length ?? 1) > 1 ? `, 이름 ${b.members!.length}개` : ""}</small></th>${m.surfaces.map((_, i) => html`<td class="${i === mine ? "is-mine" : ""}">${mark(voice(b.said[i]!, m.asked[i]!))}<span class="v-n">${m.asked[i]! > 0 ? `${b.said[i]}/${m.asked[i]}` : "–"}</span></td>`)}</tr>`)}</tbody></table></div>
-<p class="note">숫자는 ‘이름이 나온 답 / 받은 답’입니다. 차례는 GenRank.com 순위입니다. GenRank는 AI마다 비중을 달리 두므로 횟수를 더한 차례와 다를 수 있어요.${bound ? " 제품 이름을 브랜드로 묶은 줄은 가장 높은 순위와 가장 큰 횟수를 적었으니, ‘적어도 이만큼’으로 읽어 주세요." : ""} 표에는 앞의 ${rows.length}줄만 담았습니다.</p>${from(genrank.category(key), "이 분야 순위", span(m.from, m.to))}${aiHelp}</section>
+<section class="wrap" id="mine"><h2>한 AI에게만 묻는다면</h2>${aiPicker(m, key, mine)}${mine === null ? html`<p class="lead">쓰는 AI를 고르면, 그 AI만 썼을 때 놓치는 이름과 그 AI만 말하는 이름을 보여 드려요.</p>` : mineBlock(m, key, mine)}</section>
+<div class="wrap folds"><details><summary>이름마다, AI마다 횟수 보기</summary><section class="wrap"><h2>이름마다, AI마다</h2>${markKey}<div class="scroll" tabindex="0" role="region" aria-label="이름과 AI별 답변 횟수 표"><table class="grid"><thead><tr><th scope="col">이름</th>${m.surfaces.map((s, i) => html`<th scope="col" class="${i === mine ? "is-mine" : ""}">${aiTag(s.name).short}</th>`)}</tr></thead><tbody>${rows.map((b) => html`<tr><th scope="row"><a href="/c/${key}/b/${encodeURIComponent(b.ref)}">${b.name}</a><small>${b.j.others.aisAsked}곳 중 ${b.j.others.ais}곳${(b.members?.length ?? 1) > 1 ? `, 이름 ${b.members!.length}개` : ""}</small></th>${m.surfaces.map((_, i) => html`<td class="${i === mine ? "is-mine" : ""}">${mark(voice(b.said[i]!, m.asked[i]!))}<span class="v-n">${m.asked[i]! > 0 ? `${b.said[i]}/${m.asked[i]}` : "–"}</span></td>`)}</tr>`)}</tbody></table></div>
+<p class="note">숫자는 ‘이름이 나온 답 / 받은 답’입니다. 차례는 GenRank.com 순위입니다. GenRank는 AI마다 비중을 달리 두므로 횟수를 더한 차례와 다를 수 있어요.${bound ? " 제품 이름을 브랜드로 묶은 줄은 가장 높은 순위와 가장 큰 횟수를 적었으니, ‘적어도 이만큼’으로 읽어 주세요." : ""} 표에는 앞의 ${rows.length}줄만 담았습니다.</p>${from(genrank.category(key), "이 분야 순위", span(m.from, m.to))}</section></details>
 ${
   h
-    ? html`<section class="wrap"><h2>꾸준한 이름인가</h2><p class="lead">GenRank 순위에서 10위 안에 든 주를 까맣게 칠했어요. 묶은 이름은 그 가운데 가장 높은 순위입니다.${h.cut ? " 그 앞 주는 재는 방법이 달라 잇지 않았어요." : ""}</p><ul class="steadies">${rows
+    ? html`<details><summary>GenRank 순위에 꾸준히 든 이름 보기</summary><section class="wrap"><h2>꾸준한 이름인가</h2><p class="lead">GenRank 순위에서 10위 안에 든 주를 까맣게 칠했어요. 묶은 이름은 그 가운데 가장 높은 순위입니다.${h.cut ? " 그 앞 주는 재는 방법이 달라 잇지 않았어요." : ""}</p><ul class="steadies">${rows
         .slice(0, 8)
         .flatMap((b) => {
           const s = steady(h.ranks[b.ref], h, false, true);
           return s ? [html`<li><b>${b.name}</b>${s}</li>`] : [];
-        })}</ul>${from(genrank.category(key), "이 분야 순위", span(h.weeks[0] ?? null, h.weeks.at(-1) ?? null))}</section>`
+        })}</ul>${from(genrank.category(key), "이 분야 순위", span(h.weeks[0] ?? null, h.weeks.at(-1) ?? null))}</section></details>`
     : ""
 }
-${sourcesBlock(v.bundle.sources, v.item.name, key)}${questionsBlock(key, v.bundle.questions?.list)}
+<details><summary>AI들이 참고한 곳 보기</summary>${sourcesBlock(v.bundle.sources, v.item.name, key)}</details>${aiHelp}</div>
+${questionsBlock(key, v.bundle.questions?.list)}
 ${v.siblings.length ? html`<section class="wrap"><h2>가까운 분야</h2><ul class="chips">${v.siblings.map((s) => html`<li><a href="/c/${s.key}">${s.name}</a></li>`)}</ul></section>` : ""}`;
 }
