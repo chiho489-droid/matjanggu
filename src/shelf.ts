@@ -90,7 +90,7 @@ export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "sha
 export type Reply<T> = { ok: true; data: T } | Miss;
 
 /** 검산하는 규칙을 고치면 올린다. */
-const LOOK_AT_PROOF = 5;
+const LOOK_AT_PROOF = 6;
 /** 사고 고르는 분야. 인물, 회사 같은 분야는 검산과 사이트맵에 넣지 않는다. */
 const buyable = (key: string): boolean => /^(?:products|services)\b/.test(key);
 const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
@@ -199,13 +199,13 @@ export class Shelf extends DurableObject<Env> {
   private checkProof(items: CatalogItem[]): void {
     const week = this.lib.status().edition;
     if (!week) return;
-    const all = this.lib
-      .shelf()
+    // 방문자가 어느 분야를 열었는지에 따라 숫자가 움직이지 않게, 미리 받아 두는 분야와 질문만 쓴다.
+    const all = this.warmKeys(items)
       .filter(buyable)
       .flatMap((key) => {
         const item = items.find((c) => c.key === key),
           qs = this.lib.peek<Questions>(SPEC.questions(key));
-        return item && qs?.ok ? qs.data.list.map((q, i) => ({ item, slug: q.slug, text: q.text, lead: i === 0 })) : [];
+        return item && qs?.ok ? qs.data.list.slice(0, 8).map((q, i) => ({ item, slug: q.slug, text: q.text, lead: i === 0 })) : [];
       });
     const have = [...new Map(all.map((x) => [x.slug, x])).values()].filter((x) => {
       const r = this.lib.peek<Replay>(SPEC.replay(x.slug));
@@ -429,9 +429,10 @@ export class Shelf extends DurableObject<Env> {
         answers: said,
       };
     const find = (k: string | null) => cat.data.items.find((c) => c.key === k) ?? null;
-    const siblings = cat.data.items
-      .filter((c) => c.brands > 0 && c.key !== key && (c.parent === key || (item.parent !== null && c.parent === item.parent)))
-      .slice(0, item.brands > 0 && item.level > 0 ? 12 : 40);
+    // 아래 분야가 있으면 그것을 모두, 없으면 같은 윗분야의 이웃을 보인다.
+    const measured = cat.data.items.filter((c) => c.brands > 0 && c.key !== key),
+      kids = measured.filter((c) => c.parent === key),
+      siblings = kids.length ? kids.slice(0, 40) : measured.filter((c) => item.parent !== null && c.parent === item.parent).slice(0, 12);
     return {
       ok: true,
       data: {

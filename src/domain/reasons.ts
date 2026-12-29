@@ -146,7 +146,8 @@ export function modelOf(text: string, quote: string, called: readonly string[]):
       .split(/[:：。]|\.\s/)[0]!
       .replace(/\s*[—–-]\s*$/, "")
       .trim();
-    return name.length >= 2 && name.length <= 34 && !called.includes(name) ? name : null;
+    // 상점의 상품 제목처럼 보이는 것은 붙이지 않는다.
+    return name.length >= 2 && name.length <= 34 && !/[★☆[\]【】]/.test(name) && !called.includes(name) ? name : null;
   }
   return null;
 }
