@@ -219,6 +219,8 @@ export function toReplay(json: unknown): Replay {
     m.asked[w] = true;
     if (p["mentioned"] === true) (m.order[e.ref] ??= weeks.map(() => null))[w] = typeof p["rank"] === "number" ? p["rank"] : 0;
   }
+  // 자주 나온 이름이 하나도 없는 주는, 답에 이름이 있어도 뽑히지 않은 것일 수 있다. '안 나왔다'고 하지 않고 빼 둔다.
+  for (const m of Object.values(by)) m.asked = m.asked.map((x, w) => x && Object.values(m.order).some((o) => o[w] !== null));
   return { slug: str(obj(h["question"], "question")["slug"], "slug"), weeks, names: [...refs.values()], by };
 }
 

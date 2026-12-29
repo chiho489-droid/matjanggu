@@ -300,6 +300,12 @@ export class Librarian {
       const first = q?.ok ? q.data.list[0]?.slug : undefined;
       if (first) for (const spec of [SPEC.replay(first), SPEC.answers(first)] as Spec<unknown>[]) if (!(await take(spec))) return true;
     }
+    // 첫 질문을 모두 받은 뒤에 나머지 질문도 받는다. 질문 화면이 바로 열리고, 검산에 쓰는 기록이 늘어난다.
+    for (const key of keys) {
+      const q = this.peek(SPEC.questions(key));
+      for (const { slug } of q?.ok ? q.data.list.slice(1, 8) : [])
+        for (const spec of [SPEC.replay(slug), SPEC.answers(slug)] as Spec<unknown>[]) if (!(await take(spec))) return true;
+    }
     this.store.prune(this.now() - 35 * DAY);
     return false;
   }

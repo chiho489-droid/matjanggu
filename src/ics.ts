@@ -28,7 +28,7 @@ export function nextMonday(edition: string | null, now: number): number {
   return t;
 }
 
-export function ics(o: { topic: string; names: string[]; url: string; edition: string | null; now: number }): string {
+export function ics(o: { topic: string; names: string[]; url: string; edition: string | null; now: number; weeks?: number }): string {
   const t = nextMonday(o.edition, o.now);
   return (
     [
@@ -40,8 +40,9 @@ export function ics(o: { topic: string; names: string[]; url: string; edition: s
       `DTSTAMP:${stamp(o.now)}`,
       `DTSTART:${stamp(t)}`,
       `DTEND:${stamp(t + 10 * 6e4)}`,
-      `SUMMARY:${text(`‘${o.topic}’ 사기 전에 새 기록으로 다시 대조하기`)}`,
-      `DESCRIPTION:${text(`${o.names.length ? `눈여겨본 이름: ${o.names.join(", ")}\n` : ""}이번 주 기록에서도 AI들이 같은 이름을 말하는지 보세요.\n${o.url}\n출처: GenRank.com`)}`,
+      ...((o.weeks ?? 1) > 1 ? [`RRULE:FREQ=WEEKLY;COUNT=${o.weeks}`] : []),
+      `SUMMARY:${text(`‘${o.topic}’ 사기 전에 새 기록으로 다시 가려내기`)}`,
+      `DESCRIPTION:${text(`${o.names.length ? `눈여겨본 이름: ${o.names.join(", ")}\n` : ""}이번 주에도 AI가 같은 이름을 말했는지 보세요.\n${o.url}\n출처: GenRank.com`)}`,
       `URL:${o.url}`,
       "BEGIN:VALARM",
       "ACTION:DISPLAY",

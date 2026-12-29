@@ -1,7 +1,8 @@
 import { aiTag } from "../ai.ts";
-import { OFTEN, VERDICT, type Judged, type Side, type Surface, type Verdict } from "../domain/verdict.ts";
+import { MARK, type Mark, type Tally } from "../domain/again.ts";
+import { ofTen, type Group, type Proof } from "../domain/proof.ts";
+import { OFTEN, type Judged, type Side, type Surface } from "../domain/verdict.ts";
 import type { History, Matrix, Question, Replay } from "../genrank.ts";
-import type { Weeks } from "../domain/repeat.ts";
 import { genrank } from "../links.ts";
 import { html, raw, type Raw } from "./html.ts";
 
@@ -32,31 +33,47 @@ export const rate = (s: Side | null): number | null => (s && s.asked > 0 ? s.sai
 /** "23개" 또는 "적어도 23개". 브랜드로 묶은 횟수는 겹칠 수 있어 정확히 말하지 않는다. */
 export const times = (n: number, least?: boolean, of = Infinity): string => `${least && n > 0 && n < of ? "적어도 " : ""}${n}개`;
 
-/** 왼쪽 북: 주마다 물은 기록이 있으면 몇 주나 말했나, 없으면 답 가운데 몇 개에 나왔나. 드럼은 절반에서 가장 크므로 반으로 줄여 넣는다. */
-export const leftRate = (w: Weeks | null, plain: number | null): number | null => (w ? w.said / w.of / 2 : plain);
-export const repeatText = (w: Weeks | null, ai: string | null): string => (w && ai ? `${ai} ${w.of}주 중 ${w.said}주, ` : "");
+/** 왼쪽 북: 거듭 나온 만큼. 북은 절반에서 가장 크므로 반으로 줄여 넣는다. */
+export const leftRate = (t: Tally | null): number | null => (t ? t.said / t.of / 2 : null);
 
-export function verdictTag(v: Verdict): Raw {
-  return html`<span class="tag tag-${v}">${VERDICT[v].word}</span>`;
+export const markTag = (m: Mark): Raw => html`<span class="tag tag-${m}">${MARK[m].word}</span>`;
+
+/** 검산을 한 문장으로. "늘 나오던 이름은 그다음 주에도 열 번 중 아홉 번 나왔어요" */
+export const proofLine = (p: Proof): string =>
+  `늘 나오던 이름은 그다음 주에도 10번 중 ${ofTen(p.groups.steady)}번 나왔고, 드나들던 이름은 ${ofTen(p.groups.comes)}번이었어요.`;
+
+const TEN: [Group, string][] = [
+  ["steady", "늘 나오던 이름"],
+  ["comes", "드나들던 이름"],
+  ["once", "어쩌다 나온 이름"],
+  ["first", "처음 나온 이름"],
+];
+/** 열 번이면 몇 번 다시 나왔나를 북 열 개로 보인다. */
+export function proofBlock(p: Proof, full = false): Raw {
+  return html`<ul class="tens">${TEN.map(([k, label]) => {
+    const g = p.groups[k],
+      n = ofTen(g);
+    return g.all < 20
+      ? ""
+      : html`<li><b>${label}</b>${raw(
+          `<svg viewBox="0 0 200 20" aria-hidden="true" focusable="false">${Array.from({ length: 10 }, (_, i) => `<circle class="${i < n ? "on" : "off"}" cx="${i * 20 + 10}" cy="10" r="7.6"/>`).join("")}</svg>`,
+        )}<span>${n ? `10번 중 ${n}번` : "거의 안 나옴"}${full ? html` <small>${g.all}개 중 ${g.again}개</small>` : ""}</span></li>`;
+  })}</ul>`;
 }
 
-const MARK: Record<string, string> = {
+const DOT: Record<string, string> = {
   often: '<circle cx="8" cy="8" r="6.5"/>',
   some: '<circle class="ring" cx="8" cy="8" r="5.75"/><path d="M8 2.25a5.75 5.75 0 0 1 0 11.5z"/>',
   none: '<circle class="ring" cx="8" cy="8" r="5.75"/>',
   unasked: '<path class="ring" d="M4 8h8"/>',
 };
 export const mark = (v: string): Raw =>
-  raw(`<svg class="mark mark-${v}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${MARK[v] ?? ""}</svg>`);
+  raw(`<svg class="mark mark-${v}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${DOT[v] ?? ""}</svg>`);
 
 /** AI마다 몇 번 물어 몇 번 말했나 */
 export function voices(surfaces: Surface[], asked: number[], said: number[], j: Judged, mine: number | null, least = false): Raw {
   return html`<ul class="voices">${surfaces.map((s, i) => html`<li class="${i === mine ? "is-mine" : ""}">${mark(j.voices[i]!)}<span class="v-ai">${aiTag(s.name).short}</span><span class="v-n">${asked[i]! > 0 ? html`<span class="sr">답 ${asked[i]}개 중 ${times(said[i]!, least)}</span><span aria-hidden="true">${said[i]}/${asked[i]}</span>` : "답 없음"}</span></li>`)}</ul>`;
 }
-
-/** 판정과 그 근거: "맞장구 5곳 중 5곳" */
-export const verdictCount = (j: Judged): Raw =>
-  html`<span class="tag tag-${j.verdict}">${VERDICT[j.verdict].word} <small>${j.others.aisAsked}곳 중 ${j.others.ais}곳</small></span>`;
 
 export const markKey = html`<p class="key"><span>${mark("often")} 답 ${Math.round(1 / OFTEN)}개 중 1개 이상에 나옴</span><span>${mark("some")} 가끔 나옴</span><span>${mark("none")} 안 나옴</span></p>`;
 
@@ -111,7 +128,7 @@ export function replayBlock(
     .sort((a, b) => b.times - a.times);
   const always = rows.filter((x) => x.times === weeks.length).length;
   if (!rows.length) return html``;
-  return html`<section class="wrap" id="replay"><h2>${ai}에 같은 질문을 매주 한 번씩 물었더니</h2><p class="lead">${text ? html`질문은 “${text}”입니다. ` : ""}이 질문에 자주 나오는 이름 ${rows.length}개 가운데 <b>${weeks.length}주 내내 나온 이름은 ${always}개</b>${always < rows.length / 2 ? "뿐이에요" : "예요"}.${mine === null ? ` 답을 준 AI를 고르지 않아 ${ai}의 기록을 보여 드려요.` : ""}</p>${questions.length > 1 ? html`<nav class="picker" aria-label="다른 질문으로 보기"><span>다른 질문으로 보기</span>${questions.slice(0, 8).map((q) => html`<a data-keep="replay" href="${link(q.slug)}#replay" ${q.slug === r.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav>` : ""}
+  return html`<section class="wrap" id="replay"><h2>${ai}에 같은 질문을 매주 한 번씩 물었더니</h2><p class="lead">${text ? html`질문은 “${text}”입니다. ` : ""}이 질문에 자주 나오는 이름 ${rows.length}개 가운데 ${always ? html`<b>${weeks.length}주 내내 나온 이름은 ${always}개</b>${always < rows.length / 2 ? "뿐이에요" : "예요"}` : html`<b>한 주도 빠지지 않은 이름은 없어요</b>`}.${mine === null ? ` 답을 준 AI를 고르지 않아 ${ai}의 기록을 보여 드려요.` : ""}</p>${questions.length > 1 ? html`<nav class="picker" aria-label="다른 질문으로 보기"><span>다른 질문으로 보기</span>${questions.slice(0, 8).map((q) => html`<a data-keep="replay" href="${link(q.slug)}#replay" ${q.slug === r.slug ? html`aria-current="true"` : ""}>${q.text}</a>`)}</nav>` : ""}
 <div class="scroll" tabindex="0" role="region" aria-label="${ai}의 주별 답에 나온 이름 표"><table class="replay"><thead><tr><th scope="col">이름</th>${weeks.map((w) => html`<th scope="col">${mdShort(r.weeks[w]!)}</th>`)}</tr></thead><tbody>${rows.map(
     (x) =>
       html`<tr class="${have.has(x.ref) ? "mine" : ""}"><th scope="row">${x.name}${have.has(x.ref) ? html`<span class="sr"> (${whose}에 있음)</span>` : ""}</th>${weeks.map(
@@ -127,7 +144,7 @@ ${from(genrank.question(r.slug), "이 질문 기록", span(r.weeks[weeks[0]!]!, 
 }
 
 /** 이름만으로는 무엇인지 알기 어려운 AI들 */
-export const aiHelp = html`<details class="help"><summary>네이버 브리핑, 구글 AI 개요는 무엇인가요?</summary><p>네이버 브리핑과 구글 AI 개요는 검색 결과 맨 위에 뜨는 AI의 요약 답이고, 네이버 AI탭은 네이버에서 AI와 대화하는 화면입니다. 네이버와 구글은 두 가지씩 들어 있으니, ‘여러 곳’이 모두 다른 회사라는 뜻은 아닙니다. AI가 답을 내지 않은 때는 세지 않아서, 받은 답의 수가 AI마다 다를 수 있어요.</p></details>`;
+export const aiHelp = html`<details class="help"><summary>네이버 브리핑, 구글 AI 개요는 무엇인가요?</summary><p>네이버 브리핑과 구글 AI 개요는 검색 결과 맨 위에 뜨는 AI의 요약 답이고, 네이버 AI탭은 네이버에서 AI와 대화하는 화면입니다. 네이버와 구글의 AI는 둘씩 들어 있으니, ‘여러 곳’이 모두 다른 회사라는 뜻은 아닙니다. AI가 답을 내지 않은 때는 세지 않아서, 받은 답의 수가 AI마다 다를 수 있어요.</p></details>`;
 
 const TYPE: Record<string, string> = {
   portal: "포털",
@@ -165,14 +182,14 @@ export const from = (href: string, what: string, when: string): Raw =>
   html`<p class="from">출처: <a href="${href}" rel="noopener" target="_blank">GenRank.com의 ${what}</a>${when ? html`, ${when} 측정` : ""}</p>`;
 
 /** 주마다 한 칸: 그 주의 답에 이름이 나왔으면 채운다. */
-export function dots(w: Weeks): Raw {
+export function dots(w: { of: number; hit: boolean[] | null }): Raw {
   return raw(
-    `<svg class="dots" viewBox="0 0 ${w.of * 11} 10" width="${w.of * 11}" height="10" aria-hidden="true" focusable="false">${w.hit.map((x, i) => `<circle class="${x ? "on" : "off"}" cx="${i * 11 + 5}" cy="5" r="3.6"/>`).join("")}</svg>`,
+    `<svg class="dots" viewBox="0 0 ${w.of * 11} 10" width="${w.of * 11}" height="10" aria-hidden="true" focusable="false">${(w.hit ?? []).map((x, i) => `<circle class="${x ? "on" : "off"}" cx="${i * 11 + 5}" cy="5" r="3.6"/>`).join("")}</svg>`,
   );
 }
 
 export function basis(o: { from: string | null; to: string | null; old: boolean; key: string }): Raw {
-  return html`<p class="basis">${o.old ? html`<b>지난 자료입니다.</b> 새 주 자료를 받는 중이라 ` : ""}${o.from && o.to && o.from !== o.to ? html`${md(o.from)} 주부터 ${md(o.to)} 주까지` : html`${md(o.to)} 주에`} 받은 AI들의 답을 센 것입니다. 제품을 브랜드로 묶은 것은 맞장구가 했습니다. <b>출처: GenRank.com</b> <a href="${genrank.category(o.key)}" rel="noopener">GenRank에서 이 분야 보기</a></p>`;
+  return html`<p class="basis">${o.old ? html`<b>지난 자료입니다.</b> 새 주 자료를 받는 중이라 ` : ""}${o.from && o.to && o.from !== o.to ? html`${md(o.from)} 주부터 ${md(o.to)} 주까지` : html`${md(o.to)} 주에`} 받은 AI들의 답을 센 것입니다. 제품을 브랜드로 묶고 판정을 붙인 것은 맞장구입니다. <b>출처: GenRank.com</b> <a href="${genrank.category(o.key)}" rel="noopener">GenRank에서 이 분야 보기</a></p>`;
 }
 
 export const WHY: Record<string, { title: string; body: string }> = {

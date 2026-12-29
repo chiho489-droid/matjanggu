@@ -2,11 +2,11 @@ import { aiTag } from "./ai.ts";
 import type { Matrix } from "./genrank.ts";
 import { OFFICIAL } from "./genrank.ts";
 import { Shelf, type Env, type Miss } from "./shelf.ts";
-import { categoryBody } from "./views/category.ts";
+import { categoryBody, categoryLine } from "./views/category.ts";
 import { homeBand, homeBody } from "./views/home.ts";
 import type { Raw } from "./views/html.ts";
 import { page } from "./views/layout.ts";
-import { aboutBody, answersBody, failBody, findTopics, searchBody } from "./views/pages.ts";
+import { aboutBody, answersBody, failBody, findTopics, searchBody, answersLine } from "./views/pages.ts";
 import { WHY } from "./views/parts.ts";
 import { compare, resultBody, settle } from "./views/result.ts";
 import { brandBody, brandLine, brandTitle } from "./views/brand.ts";
@@ -124,22 +124,31 @@ export default {
         const mine = surfaceOf(m.data, ask.get("ai")),
           refs = settle(m.data, pick("b")),
           before = settle(m.data, pick("p"));
-        const c = compare(
-          m.data,
-          refs,
-          mine,
+        // 고른 질문이 있을 때만 그 질문의 주별 기록을 쓴다. 다른 질문의 기록을 내 답의 것처럼 말하지 않으려는 것이다.
+        const b = got.data.bundle,
+          picked = ask.get("q") && b.answers?.slug === ask.get("q") ? b.answers : null,
+          replay = picked && b.replay?.slug === picked.slug ? b.replay : null;
+        const c = compare(m.data, refs, mine, {
           unknown,
           before,
           tellAll,
-          got.data.bundle.answers?.slug === ask.get("q") ? got.data.bundle.answers : null,
-        );
+          picked: picked && { answers: picked, replay },
+          history: b.history,
+        });
         const name = got.data.item.name,
-          kept = c.rows.filter((x) => x.j.verdict === "agree").map((x) => x.name),
+          kept = c.rows.filter((x) => x.mark === "steady").map((x) => x.name),
           back = `${url.origin}/r${url.search}`;
         if (path === "/next.ics") {
           const edition = (await shelf.status()).edition;
           return new Response(
-            ics({ topic: name, names: kept.length ? kept : c.rows.map((x) => x.name), url: back, edition, now: Date.now() }),
+            ics({
+              topic: name,
+              names: kept.length ? kept : c.rows.map((x) => x.name),
+              url: back.replace(/&n=\d+/, ""),
+              edition,
+              now: Date.now(),
+              weeks: Math.min(12, Math.max(1, Number.parseInt(ask.get("n") ?? "", 10) || 1)),
+            }),
             {
               headers: {
                 ...SAFE,
@@ -151,16 +160,16 @@ export default {
           );
         }
         if (path === "/api/r.json")
-          return json({ week: got.data.edition, v: Object.fromEntries(c.rows.map((x) => [x.name, x.j.verdict])) }, 200, FRESH);
+          return json({ week: got.data.edition, v: Object.fromEntries(c.rows.map((x) => [x.name, x.mark])) }, 200, FRESH);
         if (path === "/og/r.png")
-          return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c, mine, ask.get("q")), await visitor(req)));
+          return picture(await shelf.draw(`r?${url.search}`, resultCard(got.data, m.data, c, mine), await visitor(req)));
         return show({
           image: `/og/r.png${url.search}`,
           title: `${name}: ${c.title}`,
           description: kept.length
-            ? `남겨 둘 이름: ${kept.join(", ")}. 같은 질문을 여러 AI에 4주 동안 물은 기록으로 가렸습니다. 출처: GenRank.com`
-            : "AI가 추천한 이름을, 같은 질문을 여러 AI에 4주 동안 물은 기록으로 가렸습니다. 출처: GenRank.com",
-          body: resultBody(got.data, m.data, m.old, c, mine, refs, before, unknown, tellAll, ask.get("q")),
+            ? `매주 다시 물어도 늘 나온 이름: ${kept.join(", ")}. 출처: GenRank.com`
+            : "AI가 추천한 이름을, 같은 질문을 매주 다시 물은 기록으로 가렸습니다. 출처: GenRank.com",
+          body: resultBody(got.data, m.data, m.old, c, mine, refs, before, unknown, tellAll, picked),
           script: "result",
           quiet: true,
         });
@@ -172,13 +181,14 @@ export default {
         const more = q && !findTopics(list.data, q).length ? await shelf.topics(q, await visitor(req)) : null;
         return show({
           title: q ? `‘${q}’ 분야 찾기 | 맞장구` : "분야 찾기 | 맞장구",
-          description: "AI들이 어떤 이름을 말하는지 분야별로 찾아보세요. 출처: GenRank.com",
+          image: "/og/find.png",
+          description: "무엇을 사려는지 찾아, 매주 다시 물어도 AI들이 늘 말하는 이름을 먼저 보세요. 출처: GenRank.com",
           body: searchBody(list.data, q, more?.ok ? more.data.hits : []),
           quiet: !!q,
         });
       }
       // 공유 그림: 받아 둔 자료로만 그린다. 그림 때문에 GenRank를 부르지 않는다.
-      const og = /^\/og\/(home|c|b|q)(?:\/([\w-]{1,80}))?(?:\/([^/]{1,200}))?\.png$/.exec(path);
+      const og = /^\/og\/(home|about|find|c|b|q)(?:\/([\w-]{1,80}))?(?:\/([^/]{1,200}))?\.png$/.exec(path);
       if (og) {
         const card = await shelf.cardFor(og[1]!, og[2] ?? "", decodeURIComponent(og[3] ?? ""));
         return card ? picture(await shelf.draw(path, card, await visitor(req))) : picture(null);
@@ -213,8 +223,8 @@ export default {
         const name = got.data.item.name;
         return show({
           image: `/og/c/${cat[1]}.png`,
-          title: `${name}, AI들은 어떤 이름을 말하나 | 맞장구`,
-          description: `‘${name}’을 물었을 때 AI마다 어떤 이름을 몇 번 말했는지 4주 기록으로 비교합니다. 출처: GenRank.com`,
+          title: `${name}, 매주 물어도 AI가 추천하는 이름 | 맞장구`,
+          description: categoryLine(got.data, m.data),
           body: categoryBody(got.data, m.data, m.old, surfaceOf(m.data, ask.get("ai"))),
         });
       }
@@ -232,15 +242,16 @@ export default {
         return show({
           image: `/og/q/${qa[1]}/${encodeURIComponent(slug)}.png`,
           title: `${answers.question} | 맞장구`,
-          description: `같은 질문에 AI마다 답한 원문을 나란히 봅니다. 출처: GenRank.com`,
+          description: answersLine(answers),
           body: answersBody(item, answers, old),
         });
       }
       if (path === "/about")
         return show({
-          title: "어떻게 세나 | 맞장구",
-          description: "맞장구, 엇박, 혼잣말을 정하는 기준과 자료 출처, 개인정보를 다루는 방법입니다.",
-          body: aboutBody(await shelf.status()),
+          image: "/og/about.png",
+          title: "어떻게 세나, 정말 맞나 | 맞장구",
+          description: "늘 나오는 이름과 드나드는 이름을 가르는 기준, 지난 기록으로 맞춰 본 결과, 자료 출처와 개인정보를 적었습니다.",
+          body: aboutBody(...(await shelf.status().then((x) => [x, x.proof] as const))),
         });
 
       if (path === "/api/index.json") {

@@ -56,7 +56,6 @@ const SAME: string[][] = [
   ["솔가", "solgar"],
   ["네이처메이드", "naturemade"],
   ["픽셀", "pixel"],
-  ["씨제이", "cj"],
   ["젠하이저", "sennheiser"],
   ["에이수스", "아수스", "asus"],
   ["에이서", "acer"],
@@ -75,6 +74,10 @@ const SAME: string[][] = [
   ["씰리", "sealy"],
   ["허츠", "hertz"],
   ["에이비스", "avis"],
+  ["부가부", "부가구", "bugaboo"],
+  ["딥티크", "딥디크", "diptyque"],
+  ["cj", "씨제이", "cj제일제당", "씨제이제일제당"],
+  ["lg유플러스", "유플러스", "lgu+", "u+", "u+tv", "lgu", "utv"],
 ];
 const KIN = new Map(SAME.flatMap((g) => g.map((w) => [w, g] as const)));
 /** 회사 이름 없이도 두루 불리는 제품 이름 → 회사 */

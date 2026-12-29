@@ -1,6 +1,6 @@
 import { $, analyze, fillTopics, getJson, keepJob, lastJob, past, Pick, resultUrl, savePast, say, serviceWorker, Told } from "./common.ts";
 import { confirmNames } from "./confirm.ts";
-import { VERDICT, type Verdict } from "../src/domain/verdict.ts";
+import { MARK, type Mark } from "../src/domain/again.ts";
 
 const form = $<HTMLFormElement>("tool")!,
   answer = $<HTMLTextAreaElement>("answer")!,
@@ -135,12 +135,12 @@ if (list.length) {
   const now = $("history")!.dataset["edition"] ?? "";
   list.forEach((p, i) => {
     if (!now || !p.week || !p.v || p.week >= now) return;
-    void getJson<{ week: string; v: Record<string, Verdict> }>(`/api/r.json${p.url.replace(/^\/r/, "").replace(/#.*/, "")}`)
+    void getJson<{ week: string; v: Record<string, Mark> }>(`/api/r.json${p.url.replace(/^\/r/, "").replace(/#.*/, "")}`)
       .then((r) => {
-        const moved = Object.entries(r.v).filter(([name, v]) => p.v![name] && p.v![name] !== v);
+        const moved = Object.entries(r.v).filter(([name, v]) => (p.v![name] ?? "") in MARK && p.v![name] !== v);
         const note = document.createElement("small");
         note.textContent = moved.length
-          ? `새 기록에서 달라졌어요: ${moved.map(([name, v]) => `${name} ${VERDICT[p.v![name] as Verdict]?.word ?? ""} → ${VERDICT[v].word}`).join(", ")}`
+          ? `새 기록에서 달라졌어요: ${moved.map(([name, v]) => `${name} ‘${MARK[p.v![name] as Mark].word}’ → ‘${MARK[v].word}’`).join(", ")}`
           : "새 기록에서도 그대로예요";
         if (moved.length) note.className = "moved";
         $("past")!.children[i]?.append(note);
@@ -179,9 +179,9 @@ if (draw && lots && told && next) {
       last = at === turns.length - 1;
     told.textContent =
       at === 0
-        ? `${turns[0]!.week} 주의 답: ${now.length}개를 추천했어요. 다음 주에도 같은 이름이 나올까요?`
+        ? `${turns[0]!.week} 주의 답: 자주 나오는 이름 ${lis.length}개 중 ${now.length}개가 나왔어요. 다음 주에도 나올까요?`
         : last
-          ? `${turns.length}주 내내 나온 이름은 ${left}개${left <= 2 ? "뿐이에요" : "예요"}. AI의 답은 한 번만 받아서는 알기 어려워요.`
+          ? `${left ? `${turns.length}주 내내 나온 이름은 ${left}개${left <= 2 ? "뿐이에요" : "예요"}` : `${turns.length}주 내내 나온 이름은 없어요`}. AI의 답은 한 번만 받아서는 알기 어려워요.`
           : `${turns[at]!.week} 주의 답: ${now.length}개. 지금까지 한 번도 빠지지 않은 이름은 ${left}개예요.`;
     next.textContent = last ? "처음부터 다시 보기" : `다음 주 답 보기 (${at + 1}/${turns.length})`;
   };

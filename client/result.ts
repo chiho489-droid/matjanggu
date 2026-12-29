@@ -51,7 +51,7 @@ function drawTop(): void {
           Number(h1.dataset["stay"]) + oddBefore.filter((n) => odd.includes(n)).length,
           Number(h1.dataset["gone"]) + oddBefore.filter((n) => !odd.includes(n)).length,
         )
-      : headline(Number(h1.dataset["rows"]) + count, Number(h1.dataset["agree"]), Number(h1.dataset["light"]));
+      : headline(Number(h1.dataset["rows"]) + count, Number(h1.dataset["steady"]));
   if (row && !onlyCount) {
     const names = [...(JSON.parse(row.dataset["names"] ?? "[]") as string[]), ...odd];
     row.hidden = !names.length;
@@ -73,7 +73,7 @@ function drawTop(): void {
       li.dataset["odd"] = "";
       gap.className = "drum drum-s no-drum";
       b.textContent = n;
-      tag.className = "tag tag-silent";
+      tag.className = "tag tag-none";
       tag.textContent = "상위 이름에 없음";
       li.append(gap, b, tag);
       line.append(li);
@@ -132,7 +132,7 @@ function draw(): void {
               const same = document.createElement("button");
               same.type = "button";
               same.className = "small";
-              same.textContent = `‘${h.name}’ 이름으로 대조하기`;
+              same.textContent = `‘${h.name}’ 이름으로 가려내기`;
               same.addEventListener("click", () => {
                 odd = odd.filter((x) => x !== name);
                 go([...new Set([...refsNow(), h.ref])]);
@@ -175,7 +175,7 @@ function draw(): void {
     });
   for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-keep]")) {
     if (odd.length || oddBefore.length) a.hash = hashOf(odd, oddBefore);
-    else if (!a.dataset["keep"]) a.hash = "names";
+    else a.hash = "";
     const u = new URL(a.href);
     if (odd.length) u.searchParams.set("u", String(odd.length));
     else if (!onlyCount) u.searchParams.delete("u");
@@ -236,8 +236,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("button[data-copy
       setTimeout(() => {
         btn.textContent = label;
       }, 2000);
-      if (btn.closest(".verdict"))
-        say("원래 AI에 붙여 넣어 물어보세요. 새 답을 받으면 아래 ‘새 답을 받았다면’에 넣어 앞뒤를 견줄 수 있어요.");
+      say("원래 AI에 붙여 넣어 물어보세요. 새 답을 받으면 ‘새 답을 받았다면’에 넣어 앞뒤를 견줄 수 있어요.");
     } else {
       ask!.focus();
       ask!.select();
@@ -265,14 +264,76 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-chat]"))
   a.addEventListener("click", (ev) => {
     const chat = CHATS.find((c) => c.tag === a.dataset["chat"])!;
     ev.preventDefault();
-    void copy(fresh(ask!.value));
+    const done = copy(fresh(ask!.value));
     window.open(chat.open(fresh(ask!.value)), "_blank", "noopener");
-    say(
-      chat.fills
-        ? `${chat.name}의 새 대화에 되물을 말을 넣었어요. 새 답을 받으면 아래 ‘새 답을 받았다면’에 넣어 주세요.`
-        : `되물을 말을 복사했어요. ${chat.name}에 붙여 넣어 주세요.`,
-    );
+    void done.then((ok) => {
+      say(
+        chat.fills
+          ? `${chat.name}의 새 대화에 되물을 말을 넣었어요. 새 답을 받으면 ‘새 답을 받았다면’에 넣어 주세요.`
+          : ok
+            ? `되물을 말을 복사했어요. ${chat.name}에 붙여 넣어 주세요.`
+            : `자동 복사가 안 됐어요. ‘한 번 더 물어보세요’ 칸의 글을 복사해 ${chat.name}에 붙여 넣어 주세요.`,
+      );
+    });
   });
+/** 살 날까지 매주 알리도록 일정의 횟수를 바꾼다. */
+$<HTMLSelectElement>("until")?.addEventListener("change", (ev) => {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-ics]"))
+    a.href = a.href.replace(/&n=\d+$/, `&n=${(ev.target as HTMLSelectElement).value}`);
+});
+
+/** 내 이름들이 주마다 나왔다 빠졌다 하는 모습을 한 주씩 넘긴다. */
+const flip = $<HTMLButtonElement>("flip"),
+  weekSay = $("flip-say");
+if (flip && weekSay) {
+  const weeks = JSON.parse(flip.parentElement!.dataset["weeks"] ?? "[]") as string[],
+    label = flip.textContent,
+    lis = [...document.querySelectorAll<HTMLElement>("#lineup > li[data-hit]")],
+    line = $("lineup")!;
+  let timer = 0,
+    at = -1;
+  const show = (w: number): void => {
+    at = w;
+    const on = lis.filter((li) => li.dataset["hit"]![w] === "1");
+    for (const li of lis) {
+      li.classList.toggle("off", !on.includes(li));
+      li.querySelectorAll(".dots circle").forEach((c, i) => c.classList.toggle("now", i === w));
+    }
+    weekSay.textContent = `${weeks[w]} 주의 답: ${on.length ? on.map((li) => li.querySelector("b")!.firstChild!.textContent!.trim()).join(", ") : "내 이름은 하나도 없었어요"}`;
+  };
+  const stop = (): void => {
+    clearInterval(timer);
+    timer = 0;
+    at = -1;
+    line.classList.remove("flipping");
+    for (const li of lis) {
+      li.classList.remove("off");
+      li.querySelectorAll(".now").forEach((c) => c.classList.remove("now"));
+    }
+    flip.textContent = label;
+  };
+  flip.hidden = !lis.length;
+  flip.addEventListener("click", () => {
+    // 움직임을 줄여 달라고 한 기기에서는 누를 때마다 한 주씩만 넘긴다.
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (at + 1 >= weeks.length) return stop();
+      line.classList.add("flipping");
+      show(at + 1);
+      flip.textContent = at + 1 < weeks.length ? `다음 주 보기 (${at + 1}/${weeks.length})` : "모두 보기";
+      return;
+    }
+    if (timer) return stop();
+    line.classList.add("flipping");
+    flip.textContent = "멈추기";
+    show(0);
+    timer = window.setInterval(() => {
+      if (at + 1 < weeks.length) return show(at + 1);
+      stop();
+      const always = lis.filter((li) => !li.dataset["hit"]!.includes("0")).length;
+      weekSay.textContent = always ? `${weeks.length}주 내내 나온 이름은 ${always}개예요.` : `${weeks.length}주 내내 나온 이름은 없어요.`;
+    }, 900);
+  });
+}
 const again = $<HTMLFormElement>("again");
 again?.addEventListener("submit", async (ev) => {
   ev.preventDefault();

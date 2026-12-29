@@ -2,11 +2,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { png } from "./card.ts";
 import { LOOK, type Card } from "./views/card-svg.ts";
-import { brandCard, categoryCard, homeCard, questionCard } from "./views/cards.ts";
+import { brandCard, categoryCard, homeCard, findCard, proofCard, questionCard } from "./views/cards.ts";
 import { COLD_PER_HOUR, LOOKUP_PER_HOUR, WARM_WORDS } from "./config.ts";
 import { buildIndex, type TopicIndex } from "./domain/detect.ts";
 import { groupAnswers, groupFlow, groupHistory, groupMatrix, groupReplay, type Find, type Grouped } from "./domain/group.ts";
 import { norm } from "./domain/names.ts";
+import { markOf, tallyOf, type Mark, type Tally } from "./domain/again.ts";
+import { prove, type Proof } from "./domain/proof.ts";
 import { judgeOn, type JudgedBrand, type Surface } from "./domain/verdict.ts";
 import {
   makeFetcher,
@@ -39,7 +41,7 @@ export interface Demo {
   surface: number;
   asked: number[];
   question: string;
-  rows: JudgedBrand[];
+  rows: (JudgedBrand & { t: Tally | null; mark: Mark })[];
   from: string | null;
   to: string | null;
   surfaces: Surface[];
@@ -51,6 +53,7 @@ export interface Front {
   shelf: { key: string; name: string }[];
   surfaces: Surface[];
   total: number;
+  proof: Proof | null;
 }
 export interface CategoryView {
   item: CatalogItem;
@@ -58,6 +61,7 @@ export interface CategoryView {
   siblings: CatalogItem[];
   bundle: CategoryBundle;
   edition: string;
+  proof: Proof | null;
 }
 export interface Sample {
   text: string;
@@ -70,6 +74,8 @@ export interface Sample {
 export type Miss = { ok: false; why: "limit" | "key" | "missing" | "down" | "shape"; retryAfter: number };
 export type Reply<T> = { ok: true; data: T } | Miss;
 
+/** 검산하는 규칙을 고치면 올린다. */
+const LOOK_AT_PROOF = 1;
 const no = (why: Miss["why"], retryAfter = 0): Miss => ({ ok: false, why, retryAfter });
 
 export class Shelf extends DurableObject<Env> {
@@ -160,6 +166,7 @@ export class Shelf extends DurableObject<Env> {
         keys.flatMap((k) => cat.data.items.find((c) => c.key === k) ?? []),
         !more,
       );
+      this.checkProof(cat.data.items);
       if (more) await this.ctx.storage.setAlarm(Date.now() + 45_000);
     }
     return this.lib.status();
@@ -168,9 +175,39 @@ export class Shelf extends DurableObject<Env> {
     await this.tick();
   }
 
+  /** 받아 둔 모든 질문의 주별 기록으로 판정을 검산한다. 받아 둔 질문이 늘었거나 새 주가 되었을 때만 다시 셈한다. */
+  private checkProof(items: CatalogItem[]): void {
+    const week = this.lib.status().edition;
+    if (!week) return;
+    const slugs = this.lib.shelf().flatMap((key) => {
+      const item = items.find((c) => c.key === key),
+        qs = this.lib.peek<Questions>(SPEC.questions(key));
+      return item && qs?.ok ? qs.data.list.map((q) => ({ item, slug: q.slug })) : [];
+    });
+    const have = [...new Map(slugs.map((x) => [x.slug, x])).values()].filter((x) => {
+      const r = this.lib.peek<Replay>(SPEC.replay(x.slug));
+      return r?.ok && !r.old;
+    });
+    const mark = `${LOOK_AT_PROOF}:${week}:${have.length}`;
+    if (this.kv.get<{ mark: string }>("proof")?.mark === mark) return;
+    const proof = prove(
+      have.flatMap(({ item, slug }) => {
+        const r = this.lib.peek<Replay>(SPEC.replay(slug)),
+          g = this.peekGroup(item);
+        return r?.ok && g ? [groupReplay(r.data, g.find)] : [];
+      }),
+      week,
+    );
+    // 새 주의 기록이 모자라면 지난주에 한 검산을 그대로 둔다. 어느 주를 맞춰 봤는지는 화면에 함께 적는다.
+    if (proof) this.kv.set("proof", { mark, proof });
+  }
+  private proof(): Proof | null {
+    return this.kv.get<{ proof: Proof }>("proof")?.proof ?? null;
+  }
+
   /**
-   * 첫 화면에서 대조해 보일 답 하나를 정한다. 받아 둔 분야를 모두 견주어 고르고, 다 받고 나면 판이 바뀔 때까지 같은 답을 쓴다.
-   * 다른 AI도 함께 말한 이름이 많고, 매주 다시 물으면 이름이 드나드는 답을 고른다. 거의 말하지 않는 이름이 든 답은 뒤로 미룬다.
+   * 첫 화면에서 가려 보일 답 하나를 정한다. 받아 둔 분야를 모두 견주어 고르고, 다 받고 나면 판이 바뀔 때까지 같은 답을 쓴다.
+   * 늘 나오는 이름과 드나드는 이름이 함께 있는 답을 고른다. 거의 말하지 않는 이름이 든 답은 뒤로 미룬다.
    * 첫 화면에서 어느 회사를 깎아내리는 것처럼 보이지 않게 하려는 것이다.
    */
   private async pickDemo(items: CatalogItem[], done: boolean): Promise<void> {
@@ -194,11 +231,11 @@ export class Shelf extends DurableObject<Env> {
         if (mine < 0 || !/gpt|gemini|claude/i.test(x.ai)) continue;
         const vs = x.names.flatMap((n) => {
           const b = m.brands.find((y) => y.ref === n.ref);
-          return b ? [judgeOn(b, m.surfaces, m.asked, mine, asked).j.verdict] : [];
+          return b ? [markOf(tallyOf(b.ref, { surfaces: m.surfaces, mine, replay, answers: asked, history: null }))] : [];
         });
-        if (vs.length < 2) continue;
-        const agree = vs.filter((v) => v === "agree").length,
-          few = vs.filter((v) => !["agree", "light", "split"].includes(v)).length;
+        if (vs.length < 4) continue;
+        const agree = vs.filter((v) => v === "steady").length,
+          few = vs.filter((v) => v !== "steady" && v !== "comes").length;
         const one = replay?.by[x.id],
           weeks = one ? one.asked.flatMap((y, i) => (y ? [i] : [])) : [],
           seen = one ? Object.values(one.order).filter((o) => o.some((v) => v !== null)) : [];
@@ -229,8 +266,8 @@ export class Shelf extends DurableObject<Env> {
     return answer ? { answers, answer, matrix: g.matrix, item, replay: replay?.ok ? groupReplay(replay.data, g.find) : null } : null;
   }
 
-  async status(): Promise<Status> {
-    return this.lib.status();
+  async status(): Promise<Status & { proof: Proof | null }> {
+    return { ...this.lib.status(), proof: this.proof() };
   }
 
   async front(): Promise<Front> {
@@ -242,7 +279,7 @@ export class Shelf extends DurableObject<Env> {
     const first = shelf[0] ? this.lib.peek<Matrix>(SPEC.matrix(shelf[0].key)) : null;
     const d = cat.ok ? this.demo(cat.data.items) : null;
     // 배포 직후처럼 첫 화면이 비어 있으면 예약 실행을 기다리지 않는다. 1분에 한 번만.
-    if (cat.ok && (!shelf.length || !d) && Date.now() - this.nudged > 60_000) {
+    if (cat.ok && (!shelf.length || !d || !this.proof()) && Date.now() - this.nudged > 60_000) {
       this.nudged = Date.now();
       this.ctx.waitUntil(
         this.tick().then(
@@ -257,7 +294,10 @@ export class Shelf extends DurableObject<Env> {
       const rows = d.answer.names
         .flatMap((n) => {
           const b = d.matrix.brands.find((x) => x.ref === n.ref);
-          return b ? [{ ...b, ...judgeOn(b, d.matrix.surfaces, d.matrix.asked, at < 0 ? null : at, d.answers) }] : [];
+          if (!b) return [];
+          const mine = at < 0 ? null : at,
+            t = tallyOf(b.ref, { surfaces: d.matrix.surfaces, mine, replay: d.replay, answers: d.answers, history: null });
+          return [{ ...b, ...judgeOn(b, d.matrix.surfaces, d.matrix.asked, mine, d.answers), t, mark: markOf(t) }];
         })
         .slice(0, 6);
       demo = {
@@ -275,7 +315,14 @@ export class Shelf extends DurableObject<Env> {
         replay: d.replay,
       };
     }
-    return { demo, status: this.lib.status(), shelf, surfaces: first?.ok ? first.data.surfaces : [], total: names.size };
+    return {
+      demo,
+      status: this.lib.status(),
+      shelf,
+      surfaces: first?.ok ? first.data.surfaces : [],
+      total: cat.ok ? cat.data.items.filter((c) => c.brands > 0).length : 0,
+      proof: this.proof(),
+    };
   }
 
   async list(): Promise<Reply<CatalogItem[]>> {
@@ -324,7 +371,14 @@ export class Shelf extends DurableObject<Env> {
       .slice(0, 12);
     return {
       ok: true,
-      data: { item, parent: find(item.parent), siblings, bundle, edition: bundle.matrix.ok ? bundle.matrix.edition : cat.edition },
+      data: {
+        item,
+        parent: find(item.parent),
+        siblings,
+        bundle,
+        edition: bundle.matrix.ok ? bundle.matrix.edition : cat.edition,
+        proof: this.proof(),
+      },
     };
   }
 
@@ -416,11 +470,19 @@ export class Shelf extends DurableObject<Env> {
   /** 화면마다 그림에 적을 것. 받아 둔 자료가 없으면 이름만 적는다. */
   async cardFor(kind: string, key: string, ref: string): Promise<Card | null> {
     if (kind === "home") return homeCard(await this.front());
+    if (kind === "about") return proofCard(this.proof());
+    if (kind === "find") return findCard((await this.front()).shelf);
     const cat = await this.items(),
       item = cat.ok ? cat.data.items.find((c) => c.key === key) : undefined;
     if (!item) return null;
     const g = this.peekGroup(item);
-    if (kind === "c") return g ? categoryCard(item.name, g.matrix) : questionCard("AI들은 어떤 이름을 말하나", item.name, null);
+    const first = this.lib.peek<Questions>(SPEC.questions(key)),
+      lead = first?.ok ? first.data.list[0] : undefined,
+      again = lead && this.lib.peek<Replay>(SPEC.replay(lead.slug));
+    if (kind === "c")
+      return g
+        ? categoryCard(item.name, g.matrix, again?.ok ? groupReplay(again.data, g.find) : null)
+        : questionCard("AI들은 어떤 이름을 말하나", item.name, null);
     if (kind === "b") return g ? brandCard(item.name, g.matrix, ref) : null;
     const qs = this.lib.peek<Questions>(SPEC.questions(key)),
       q = qs?.ok ? qs.data.list.find((x) => x.slug === ref) : undefined,
@@ -428,15 +490,15 @@ export class Shelf extends DurableObject<Env> {
     return q ? questionCard(item.name, q.text, a?.ok && g ? groupAnswers(a.data, g.find) : null) : null;
   }
 
-  /** 검색 엔진에 알려 줄 주소: 모든 분야와, 받아 둔 분야의 질문과 브랜드 */
+  /** 검색 엔진에 알려 줄 주소: 받아 둔 분야와 그 질문, 브랜드. 로봇이 받지 않은 분야를 훑느라 호출 횟수를 다 쓰지 않게 한다. */
   async pages(): Promise<{ week: string | null; paths: string[] }> {
     const cat = await this.items(),
       paths = ["/", "/c", "/about"];
     if (cat.ok) {
       const have = new Set(this.lib.shelf());
       for (const c of cat.data.items.filter((x) => x.brands > 0)) {
-        paths.push(`/c/${c.key}`);
         if (!have.has(c.key)) continue;
+        paths.push(`/c/${c.key}`);
         const qs = this.lib.peek<Questions>(SPEC.questions(c.key)),
           g = this.peekGroup(c);
         if (qs?.ok) paths.push(...qs.data.list.map((q) => `/c/${c.key}/q/${encodeURIComponent(q.slug)}`));

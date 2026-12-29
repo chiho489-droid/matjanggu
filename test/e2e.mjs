@@ -170,24 +170,25 @@ try {
       JSON.stringify(await on()),
     );
     ok((await p.locator("#read-q option").count()) === 4, "무엇을 물은 답인지 고를 수 있다");
-    await p.selectOption("#read-q", { label: "가성비 좋은 정수기 알려 줘" });
+    await p.selectOption("#read-q", { label: "정수기 많이 쓰는 브랜드끼리 비교해 줘" });
     await go();
     ok(
-      /&q=products-home-water-cheap/.test(p.url()) &&
-        /“가성비 좋은 정수기 알려 줘”에 AI들이/.test(await p.locator("#names .lead").innerText()),
-      "고른 질문의 답 원문으로 견준다",
-      await p.locator("#names .lead").innerText(),
+      /&q=products-home-water-compare/.test(p.url()) &&
+        /“정수기 많이 쓰는 브랜드끼리 비교해 줘”/.test(await p.locator(".who summary").nth(1).innerText()),
+      "고른 질문의 기록으로 가린다",
+      await p.locator(".who summary").nth(1).innerText(),
     );
     ok(
-      /\/q\/products-home-water-cheap$/.test(await p.locator(".line figcaption .from a").getAttribute("href")) &&
-        /12월 6일~27일 주 측정/.test(await p.locator(".line figcaption").innerText()),
+      /\/q\/products-home-water-compare$/.test(await p.locator(".line figcaption .from a").getAttribute("href")) &&
+        /11월 \d+일~12월 27일 주 측정/.test(await p.locator(".line figcaption").innerText()),
       "고른 질문의 기록으로 판정했다고 밝힌다",
       await p.locator(".line figcaption").innerText(),
     );
+    await p.locator("#lineup .more summary").first().click();
     ok(
-      /다른 질문까지 3가지를 합치면 다른 AI \d곳 중 \d곳, 답 \d+개 중/.test(await p.locator(".one").first().innerText()),
-      "분야 전체의 기록도 함께 나온다",
-      await p.locator(".one").first().innerText(),
+      /질문 3가지를 모두 합치면 다른 AI \d곳 중 \d곳이 말했고, 답 \d+개 중/.test(await p.locator(".more .sum").first().innerText()),
+      "이름을 누르면 그 자리에서 분야 전체의 기록이 펼쳐진다",
+      await p.locator(".more .sum").first().innerText(),
     );
     ok(
       /이름 4개 중 1개는 남겨 두고, 3개는 한 번 더 물어보세요/.test(await p.locator("h1").textContent()),
@@ -200,9 +201,8 @@ try {
       await p.locator("#check").innerText(),
     );
     ok(
-      /5곳 가운데 4곳 이상/.test(await p.locator(".line figcaption").innerText()) &&
-        /회사로는 3곳/.test(await p.locator(".line figcaption").innerText()),
-      "판정 기준과 회사 수가 결과 첫 화면에 있다",
+      /네 번에 세 번 이상 나오면 ‘늘 나와요’/.test(await p.locator(".line figcaption").innerText()),
+      "판정 기준이 결과 카드에 있다",
       await p.locator(".line figcaption").innerText(),
     );
     ok((await p.locator(".quotes q").count()) >= 2, "AI들이 그 이름을 두고 한 말이 원문으로 나온다");
@@ -238,11 +238,24 @@ try {
       chat.href.slice(0, 200),
     );
     ok(
-      /7주|8주/.test(await p.locator("#lineup small").first().innerText()) &&
-        /중 \d주 나왔어요|\d주 물어/.test(await p.locator(".weeks").first().innerText()),
+      /[78]주 중 \d주/.test(await p.locator("#lineup .row-n").first().innerText()) && (await p.locator("#lineup .dots").count()) >= 2,
       "내 AI가 몇 주나 거듭 말했는지 이름마다 나온다",
-      await p.locator("#lineup small").first().innerText(),
+      await p.locator("#lineup .row-n").first().innerText(),
     );
+    ok(
+      /10번 중 \d+번 나왔고/.test(await p.locator(".fact").innerText()),
+      "그 판정이 다음 주에도 맞았는지 말한다",
+      await p.locator(".fact").innerText(),
+    );
+    await p.click("#flip");
+    await p.waitForFunction(() => document.querySelectorAll("#lineup .dots .now").length > 0);
+    ok(
+      /주의 답: /.test(await p.locator("#flip-say").textContent()),
+      "내 이름들이 주마다 드나드는 모습을 넘겨 본다",
+      await p.locator("#flip-say").textContent(),
+    );
+    await p.click("#flip");
+    ok((await p.locator("#lineup > li.off").count()) === 0, "멈추면 처음 모습으로 돌아온다");
     ok(
       /query=/.test(await p.locator("#lineup .row-acts a").first().getAttribute("href")) &&
         /genrank\.com\/ko-kr\/e\//.test(await p.locator("#lineup .row-acts a").nth(1).getAttribute("href")),
@@ -251,10 +264,15 @@ try {
     const cal = await fetch(APP + (await p.locator('.bar [href^="/next.ics"]').getAttribute("href"))),
       when = await cal.text();
     ok(
-      /text\/calendar/.test(cal.headers.get("content-type")) && /DTSTART:\d{8}T000000Z/.test(when) && /달토끼정수/.test(when),
-      "새 기록이 나오는 날을 일정에 넣는다",
+      /text\/calendar/.test(cal.headers.get("content-type")) &&
+        /DTSTART:\d{8}T000000Z/.test(when) &&
+        /COUNT=4/.test(when) &&
+        /달토끼정수/.test(when),
+      "살 날까지 새 기록이 나오는 월요일마다 알린다",
       when.slice(0, 200),
     );
+    await p.selectOption("#until", "1");
+    ok(/&n=1$/.test(await p.locator("a[data-ics]").first().getAttribute("href")), "살 날을 고르면 알림 횟수가 바뀐다");
     ok((await p.locator("#replay td .hit").count()) > 5, "매주 다시 물은 기록이 나온다");
     await p.getByRole("button", { name: "다르게 적힌 이름인지 찾아보기" }).click();
     await p.waitForFunction(() => /GenRank 기록 어디에도 없었어요/.test(document.getElementById("unknown").innerText));
@@ -313,7 +331,7 @@ try {
     await p.keyboard.press("Enter");
     ok((await on()).includes("쓱쓱이"), "빠진 이름을 넣는다");
     await go();
-    ok((await p.locator("#lineup li").count()) === 4, "고친 대로 대조한다", String(await p.locator("#lineup li").count()));
+    ok((await p.locator("#lineup > li").count()) === 4, "고친 대로 가려낸다", String(await p.locator("#lineup > li").count()));
     await p.locator(".folds summary", { hasText: "이야기가 아닌가요" }).click();
     await p.fill("#swap-q", "공기청정기");
     await p.click("#swap button");
@@ -337,13 +355,13 @@ try {
       const k = "matjanggu:past",
         v = JSON.parse(localStorage.getItem(k));
       v[0].week = "2026-12-20";
-      v[0].v = Object.fromEntries(Object.keys(v[0].v).map((n) => [n, "alone"]));
+      v[0].v = Object.fromEntries(Object.keys(v[0].v).map((n) => [n, "once"]));
       localStorage.setItem(k, JSON.stringify(v));
     });
     await p.reload();
     await p.locator("#past .moved").waitFor();
     ok(
-      /새 기록에서 달라졌어요: .*혼잣말 → 맞장구/.test(await p.locator("#past .moved").innerText()),
+      /새 기록에서 달라졌어요: .*‘어쩌다 나와요’ → ‘(?:늘 나와요|드나들어요)’/.test(await p.locator("#past .moved").innerText()),
       "다시 오면 새 기록에서 달라진 이름을 알려 준다",
       await p.locator("#past .moved").innerText(),
     );
@@ -356,6 +374,11 @@ try {
     const ctx = await open(1280, 900),
       p = watch(await ctx.newPage());
     await p.goto(APP);
+    ok(
+      (await p.locator(".proof .tens li").count()) >= 2 && /10번 중 \d+번/.test(await p.locator(".proof .tens").innerText()),
+      "제목의 물음에 지난 기록으로 맞춰 본 숫자로 답한다",
+      await p.locator(".proof").innerText(),
+    );
     const stay = () => p.locator("#lots .stay").count(),
       first = await stay();
     for (let i = 0; i < 7; i++) {
@@ -368,8 +391,8 @@ try {
       `${first} → ${await stay()}`,
     );
     ok(
-      (await p.locator(".mini .tag-alone, .mini .tag-rare").count()) === 0 && (await p.locator(".mini .tag-agree").count()) > 0,
-      "첫 화면 예시는 함께 말하는 이름이 중심이다",
+      (await p.locator(".mini .tag-steady").count()) > 0 && (await p.locator(".mini .tag-comes").count()) > 0,
+      "첫 화면 예시에는 늘 나오는 이름과 드나드는 이름이 함께 있다",
     );
     await p.getByRole("link", { name: "예시 결과 보기" }).focus();
     await p.keyboard.press("Enter");

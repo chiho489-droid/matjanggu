@@ -1,5 +1,5 @@
 import { notBrand } from "./names.ts";
-/** 판정 규칙. 화면의 '어떻게 세나'에 적힌 말과 이 파일이 같아야 한다. */
+/** 여러 AI 가운데 몇 곳이, 얼마나 자주 말했나. 남길지 말지는 again.ts가 정하고, 여기서 센 것은 참고로 보인다. */
 
 export interface Surface {
   id: string;
@@ -35,21 +35,12 @@ export interface Judged {
 /** 다른 AI 가운데 이만큼이 말했고 */
 export const AGREE_AIS = 2 / 3;
 /**
- * 그 AI들의 답 가운데 이만큼에 나왔으면 맞장구. 한 분야의 답에는 서로 다른 질문 5~12가지가 섞여 있어서,
+ * 그 AI들의 답 가운데 이만큼에 나왔으면 agree. 한 분야의 답에는 서로 다른 질문 5~12가지가 섞여 있어서,
  * 가장 자주 나오는 이름도 답의 다섯 개 중 하나쯤에 나온다(2026-12-27 주 자료로 정함).
  */
 export const AGREE_ANSWERS = 1 / 10;
-/** 한 AI의 답 열 개 중 하나 이상에 나오면 '자주'. 맞장구의 기준과 같은 숫자를 쓴다. */
+/** 한 AI의 답 열 개 중 하나 이상에 나오면 '자주'. 위와 같은 숫자를 쓴다. */
 export const OFTEN = 1 / 10;
-
-export const VERDICT: Record<Verdict, { word: string; means: string }> = {
-  agree: { word: "맞장구", means: "다른 AI 여러 곳이 함께 말하는 이름" },
-  light: { word: "추임새", means: "다른 AI 여러 곳이 말하지만 가끔만 말하는 이름" },
-  split: { word: "엇박", means: "말하는 AI도 있고 아닌 AI도 있는 이름" },
-  alone: { word: "혼잣말", means: "거의 한 AI만 말하는 이름" },
-  rare: { word: "드문 이름", means: "내가 쓴 AI도 다른 AI도 거의 말하지 않는 이름" },
-  silent: { word: "기록 없음", means: "지난 4주 답에 나오지 않은 이름" },
-};
 
 export function voice(said: number, asked: number): Voice {
   if (asked <= 0) return "unasked";
@@ -106,7 +97,7 @@ export const enough = (q: OneQuestion, surfaces: readonly Surface[], mine: numbe
 
 /**
  * 내가 물은 것과 같은 질문이 있으면 그 질문의 답만으로 판정한다. 한 질문은 AI마다 답이 네 개뿐이라 우연히 빠질 수 있다.
- * 그래서 이 질문에서 거의 안 나와도, 분야 전체로는 다른 AI 두 곳 이상이 말하는 이름이면 '혼잣말' 대신 '엇박'으로 둔다.
+ * 그래서 이 질문에서 거의 안 나와도, 분야 전체로는 다른 AI 두 곳 이상이 말하는 이름이면 alone 대신 split으로 둔다.
  */
 export function judgeOn(
   b: Brand,
@@ -155,5 +146,5 @@ export function lostBy(brands: readonly Brand[], asked: number[], mine: number):
     .sort((a, b) => share(b.j.others) - share(a.j.others));
 }
 
-/** 맞장구가 되려면 몇 곳이 말해야 하나 */
+/** 여러 곳이 말했다고 하려면 몇 곳이어야 하나 */
 export const needed = (ais: number): number => Math.ceil(ais * AGREE_AIS - 1e-9);

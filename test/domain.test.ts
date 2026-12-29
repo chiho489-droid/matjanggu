@@ -128,13 +128,13 @@ test("값, 고르는 기준, 확인할 점을 이름으로 읽지 않는다", ()
   );
 });
 const ASKED = [9, 12, 9, 12, 9, 12];
-test("다른 AI 셋 중 둘 이상이 말하면, 답 열 중 하나 이상이면 맞장구, 드물면 추임새. 그보다 적은 곳이면 엇박", () => {
+test("다른 AI 셋 중 둘 이상이 말하면, 답 열 중 하나 이상이면 agree, 드물면 light. 그보다 적은 곳이면 split", () => {
   assert.equal(judge([5, 9, 4, 8, 3, 0], ASKED, 1).verdict, "agree");
   // 실제 자료의 파나소닉, 한경희, 디베아: 여섯 곳이 모두 말했는데 '말이 갈렸다'고 했다.
   assert.equal(judge([1, 9, 1, 1, 1, 1], ASKED, 1).verdict, "light");
   assert.equal(judge([5, 9, 4, 8, 0, 0], ASKED, 1).verdict, "split");
 });
-test("다른 AI 한 곳 이하만 말하면 혼잣말, 내 AI도 말한 적 없으면 드문 이름, 아무도 말하지 않으면 기록 없음", () => {
+test("다른 AI 한 곳 이하만 말하면 alone, 내 AI도 말한 적 없으면 rare, 아무도 말하지 않으면 silent", () => {
   assert.equal(judge([0, 9, 0, 0, 0, 0], ASKED, 1).verdict, "alone");
   assert.equal(judge([0, 9, 0, 3, 0, 0], ASKED, 1).verdict, "alone");
   assert.equal(judge([0, 0, 0, 3, 0, 0], ASKED, 1).verdict, "rare");

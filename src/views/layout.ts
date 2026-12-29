@@ -30,7 +30,7 @@ export function page(s: Shell): string {
 ${s.mock ? html`<aside class="mock" aria-label="예시 자료 안내"><b>예시 자료</b> 이름과 숫자는 모두 지어낸 것이며 GenRank.com의 실제 자료가 아닙니다.</aside>` : ""}
 <header class="top"><a class="logo" href="/">${logo}<span>맞장구</span></a><nav aria-label="주요 메뉴"><a href="/c">분야 찾기</a><a href="/about">어떻게 세나</a></nav></header>
 <main id="main">${s.band ?? ""}${s.body}</main>
-<footer><p><b>출처: <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a></b> 순위와 답변 횟수는 GenRank.com이 재고, ‘맞장구·추임새·엇박·혼잣말’은 그 횟수로 이 서비스가 붙인 이름입니다.</p>
+<footer><p><b>출처: <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a></b> 순위와 답변 횟수는 GenRank.com이 재고, ‘늘 나와요, 드나들어요’ 같은 판정과 다음 주에 맞았는지의 셈은 맞장구가 한 것입니다.</p>
 <p>AI가 자주 말한다는 뜻이지, 좋은 제품이라는 보증이 아닙니다. 붙여 넣은 글은 서버로 보내지 않습니다. <a href="/about">세는 법과 개인정보</a></p></footer>
 ${raw("<!-- 본문 글꼴 목록은 첫 그림을 막지 않게 맨 뒤에서 받는다 -->")}<link rel="stylesheet" href="/fonts.css">
 </body></html>`.s

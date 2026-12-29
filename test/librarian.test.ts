@@ -227,18 +227,26 @@ test("재는 방법의 큰 판이 다르면 순위를 잇지 않고, 4판부터 
   assert.deepEqual(h, { weeks: ["2026-12-20", "2026-12-27"], ranks: { a: [3, 2] }, cut: true });
 });
 test("주별 답 기록: 물었는데 안 나온 주와 묻지 못한 주를 가른다", () => {
-  const p = (week_start: string, model_id: string | null, mentioned: boolean, rank: number | null) => ({
+  const p = (week_start: string, model_id: string | null, mentioned: boolean, rank: number | null, entity_id = "1") => ({
     week_start,
-    entity_id: "1",
+    entity_id,
     model_id,
     mentioned,
     rank,
   });
   const r = toReplay({
     question: { slug: "q", status: "active" },
-    entities: [{ id: "1", slug: "a", name: "A" }],
-    points: [p("2026-12-13", "x", true, 2), p("2026-12-20", "x", false, null), p("2026-12-27", null, true, 1)],
+    entities: [
+      { id: "1", slug: "a", name: "A" },
+      { id: "2", slug: "b", name: "B" },
+    ],
+    points: [
+      p("2026-12-13", "x", true, 2),
+      p("2026-12-20", "x", false, null),
+      p("2026-12-20", "x", true, 1, "2"),
+      p("2026-12-27", null, true, 1),
+    ],
   });
   assert.deepEqual(r.weeks, ["2026-12-13", "2026-12-20", "2026-12-27"]);
-  assert.deepEqual(r.by["x"], { asked: [true, true, false], order: { a: [2, null, null] } });
+  assert.deepEqual(r.by["x"], { asked: [true, true, false], order: { a: [2, null, null], b: [null, 1, null] } });
 });

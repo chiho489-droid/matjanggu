@@ -4,9 +4,14 @@ import { nearest, type Asked } from "../src/domain/question.ts";
 import { readAnswer, type Read } from "../src/domain/read.ts";
 
 export const $ = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
+let hush = 0;
 export const say = (text: string): void => {
   const el = $("say");
-  if (el) el.textContent = text;
+  if (!el) return;
+  el.textContent = text;
+  // 결과 화면에서는 어디를 누르든 보이게 화면 아래에 띄우고, 읽을 만큼 두었다가 거둔다.
+  clearTimeout(hush);
+  if (text && el.classList.contains("toast")) hush = window.setTimeout(() => (el.textContent = ""), 9000);
 };
 
 export class Told extends Error {}
