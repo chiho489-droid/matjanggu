@@ -568,7 +568,11 @@ export class Shelf extends DurableObject<Env> {
         paths.push(`/c/${c.key}`);
         const qs = this.lib.peek<Questions>(SPEC.questions(c.key)),
           g = this.peekGroup(c);
-        if (qs?.ok) paths.push(...qs.data.list.map((q) => `/c/${c.key}/q/${encodeURIComponent(q.slug)}`));
+        // 답을 받아 둔 질문만 싣는다. 로봇이 와서 호출 한도에 걸린 화면을 보고 가지 않게 한다.
+        if (qs?.ok)
+          paths.push(
+            ...qs.data.list.filter((q) => this.lib.peek(SPEC.answers(q.slug))).map((q) => `/c/${c.key}/q/${encodeURIComponent(q.slug)}`),
+          );
         if (g) paths.push(...g.matrix.brands.slice(0, 20).map((b) => `/c/${c.key}/b/${encodeURIComponent(b.ref)}`));
       }
     }
