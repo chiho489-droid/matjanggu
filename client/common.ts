@@ -139,7 +139,7 @@ export async function analyze(job: Job): Promise<Analysis> {
     keys = guesses.slice(0, 3).map((g) => g.key);
     if (!keys.length) throw new Told("무엇에 대한 답인지 알아내지 못했어요. ‘무엇에 대한 답인가요?’ 칸에 정수기처럼 적어 주세요.");
   }
-  // 짐작한 분야를 모두 대조해 이름이 가장 많이 맞는 것을 고른다. 도중에 한도에 걸리면 받은 것까지로 정한다.
+  // 짐작한 분야를 모두 대조해 이름이 가장 많이 맞는 것을 고른다. 글에 '정수기'라고 적혀 있으면 비데보다 정수기를 먼저 믿는다. 도중에 한도에 걸리면 받은 것까지로 정한다.
   let best: Analysis | null = null,
     most = -1;
   for (const key of keys) {
@@ -153,7 +153,8 @@ export async function analyze(job: Job): Promise<Analysis> {
     const brands = named(n),
       tails = nameWords(n.name),
       reads = readAnswer(text, brands, tails).map((r) => ({ ...r, name: (r.ref && brands.find((b) => b.ref === r.ref)?.name) || r.name }));
-    const hits = reads.filter((r) => r.ref && r.on).length;
+    const said = tails.some((t) => !["브랜드", "제품", "용품", "서비스", "업체", "가전", "기타"].includes(t) && norm(text).includes(t));
+    const hits = reads.filter((r) => r.ref && r.on).length + (said ? 1.5 : 0);
     if (hits > most) {
       most = hits;
       best = {
